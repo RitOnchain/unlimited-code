@@ -1,0 +1,15 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# The JSON value, reader and writer that the engine and the self-host server share.
+rattle_library(
+    name = "uc_json",
+    deps = ["@rattle//library/std"],
+    visibility = ["//visibility:public"],
+)
+
+# bazel test //crates/json:uc_json_test
+rattle_test(
+    name = "uc_json_test",
+    size = "small",
+    crate = ":uc_json",
+)

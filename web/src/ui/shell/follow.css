@@ -1,0 +1,73 @@
+/* The creator's follow link. A pill: picture, "Follow @RitOnchain", the X mark. */
+.shell-follow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: 36px;
+  padding: 0 12px 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.15s, background 0.15s;
+}
+.shell-follow:hover {
+  border-color: var(--accent);
+  background: var(--bg-3);
+}
+.shell-follow img {
+  display: block;
+  border-radius: 50%;
+}
+.shell-follow svg {
+  flex: none;
+  color: var(--text-2);
+}
+.shell-follow-handle {
+  color: var(--accent);
+}
+/* the small tag that says who this is */
+.shell-follow-tag {
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* inside a project the top bar has room for it only on a wide screen */
+.shell-top .shell-follow {
+  display: none;
+}
+@media (min-width: 1100px) {
+  .shell-top .shell-follow {
+    display: inline-flex;
+    margin-right: 8px;
+  }
+}
+
+/* phones: a full-height touch target, and the handle gives way first, then the word */
+@media (max-width: 599px) {
+  .shell-follow {
+    height: 44px;
+    padding: 0 12px 0 8px;
+  }
+  .shell-follow-handle,
+  .shell-follow-tag {
+    display: none;
+  }
+}
+@media (max-width: 359px) {
+  .shell-follow-text {
+    display: none;
+  }
+}

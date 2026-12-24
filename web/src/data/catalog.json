@@ -1,0 +1,4863 @@
+{
+ "generated": "2026-12-10",
+ "source": "RitOnchain/awesome-free-ai-apis",
+ "noAutoWithoutKey": [
+  "ovh-ai-endpoints"
+ ],
+ "exclude": [
+  "guard",
+  "embed",
+  "whisper",
+  "tts",
+  "rerank",
+  "ocr",
+  "lyria",
+  "stable-diffusion",
+  "bge-",
+  "translate",
+  "summarise",
+  "colbert"
+ ],
+ "rank": [
+  [
+   "kilo-auto/free",
+   80
+  ],
+  [
+   "nemotron-3.5-super",
+   74
+  ],
+  [
+   "nemotron-3.5-lightning",
+   72
+  ],
+  [
+   "flint",
+   70
+  ],
+  [
+   "solar-mini",
+   66
+  ],
+  [
+   "nemotron-3-nano-omni",
+   62
+  ],
+  [
+   "nemotron-3-ultra",
+   60
+  ],
+  [
+   "openrouter/free",
+   58
+  ],
+  [
+   "beam",
+   50
+  ],
+  [
+   "lfm",
+   30
+  ],
+  [
+   "coder",
+   76
+  ],
+  [
+   "codestral",
+   74
+  ],
+  [
+   "devstral",
+   74
+  ],
+  [
+   "laguna",
+   70
+  ],
+  [
+   "intellect",
+   68
+  ],
+  [
+   "qwen3.5-397b",
+   72
+  ],
+  [
+   "deepseek-v4",
+   72
+  ],
+  [
+   "deepseek",
+   66
+  ],
+  [
+   "glm-5",
+   72
+  ],
+  [
+   "glm-4.7",
+   66
+  ],
+  [
+   "glm-4.6",
+   62
+  ],
+  [
+   "glm-4.5",
+   58
+  ],
+  [
+   "gpt-oss-120b",
+   68
+  ],
+  [
+   "gemini-3.8",
+   72
+  ],
+  [
+   "gemini-3",
+   68
+  ],
+  [
+   "gemini",
+   62
+  ],
+  [
+   "minimax-m3",
+   68
+  ],
+  [
+   "kimi",
+   68
+  ],
+  [
+   "qwen3.8",
+   66
+  ],
+  [
+   "qwen3.6",
+   64
+  ],
+  [
+   "qwen3",
+   60
+  ],
+  [
+   "mistral-large",
+   62
+  ],
+  [
+   "gemma-4-31b",
+   58
+  ],
+  [
+   "gemma-4",
+   54
+  ],
+  [
+   "nemotron",
+   56
+  ],
+  [
+   "particle",
+   56
+  ],
+  [
+   "step-5",
+   56
+  ],
+  [
+   "inkling",
+   54
+  ],
+  [
+   "llama-3.3-70b",
+   52
+  ],
+  [
+   "llama-3_3-70b",
+   52
+  ],
+  [
+   "gpt-oss-20b",
+   50
+  ],
+  [
+   "mistral-small",
+   48
+  ],
+  [
+   "command",
+   48
+  ],
+  [
+   "llama",
+   42
+  ],
+  [
+   "toolcall",
+   35
+  ],
+  [
+   "guard",
+   0
+  ],
+  [
+   "embed",
+   0
+  ],
+  [
+   "whisper",
+   0
+  ],
+  [
+   "tts",
+   0
+  ],
+  [
+   "rerank",
+   0
+  ],
+  [
+   "ocr",
+   0
+  ],
+  [
+   "lyria",
+   0
+  ]
+ ],
+ "providers": [
+  {
+   "id": "blockrun",
+   "name": "BlockRun",
+   "baseUrl": "https://blockrun.ai/api/v1",
+   "auth": "none",
+   "tier": "keyless",
+   "signup": "none",
+   "keyUrl": "https://blockrun.ai/free",
+   "browser": "no",
+   "limitsText": "Not published (busy free models are answered by another free model) · No published cap",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "nvidia/nemotron-3.5-lightning",
+     "name": "Nemotron 3.5 Lightning",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": true
+    },
+    {
+     "id": "poolside/laguna-xs-2.1",
+     "name": "Laguna XS 2.1",
+     "context": 131072,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 70,
+     "trains": true
+    },
+    {
+     "id": "nvidia/minimax-m3.1-flash",
+     "name": "MiniMax M3.1 Flash",
+     "context": 1048576,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": true
+    },
+    {
+     "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+     "name": "Nemotron 3 Nano Omni 30B A3B Reasoning",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": true
+    },
+    {
+     "id": "nvidia/nemotron-3-ultra-550b",
+     "name": "Nemotron 3 Ultra 550B",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": true
+    },
+    {
+     "id": "nvidia/nemotron-3.5-bolt",
+     "name": "Nemotron 3.5 Bolt",
+     "context": 131072,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 56,
+     "trains": true
+    },
+    {
+     "id": "nvidia/nemotron-3-super-120b",
+     "name": "Nemotron 3.5 Super 120B",
+     "context": 131072,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 56,
+     "trains": true
+    },
+    {
+     "id": "stepfun/step-5-preview",
+     "name": "Step 5 Preview",
+     "context": 1048576,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 56,
+     "trains": true
+    },
+    {
+     "id": "thinkingmachines/inkling-2-small",
+     "name": "Inkling 2 Small",
+     "context": 1048576,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 54,
+     "trains": true
+    }
+   ],
+   "trains": true,
+   "notes": "No key needed, but it does not answer web pages. Works through the self-host bridge.",
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "kilo-ai-gateway",
+   "name": "Kilo AI Gateway",
+   "baseUrl": "https://ai-gateway.kilo.ai/api/v1",
+   "auth": "optional",
+   "tier": "keyless",
+   "signup": "none",
+   "keyUrl": "https://kilo.ai/gateway",
+   "browser": "yes",
+   "limits": {
+    "rph": 200
+   },
+   "limitsText": "200 requests an hour per IP on free models, no account needed",
+   "discover": "kilo",
+   "models": [
+    {
+     "id": "kilo-auto/free",
+     "name": "Kilo Auto (Free)",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 80,
+     "trains": true
+    },
+    {
+     "id": "nvidia/nemotron-3.5-super-vl:free",
+     "name": "Nemotron 3.5 Super VL",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 74,
+     "trains": true
+    },
+    {
+     "id": "nvidia/nemotron-3.5-lightning:free",
+     "name": "Nemotron 3.5 Lightning",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": true
+    },
+    {
+     "id": "recursive/flint-v1.0:free",
+     "name": "Recursive Flint v1.0",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 70,
+     "trains": true
+    },
+    {
+     "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+     "name": "Nemotron 3 Nano Omni Reasoning",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": true
+    },
+    {
+     "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+     "name": "Nemotron 3 Ultra 550B A55B",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": true
+    },
+    {
+     "id": "particle-ai/particle-1:free",
+     "name": "Particle-1",
+     "context": 1050000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 56,
+     "trains": true
+    },
+    {
+     "id": "reflection/beam-free",
+     "name": "Reflection Beam 1.0",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 50,
+     "trains": true
+    },
+    {
+     "id": "baidu/ernie-5.5-flash-preview:free",
+     "name": "ERNIE 5.5 Flash Preview",
+     "context": 1020000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": true
+    },
+    {
+     "id": "stealth/glyph-cluster",
+     "name": "Glyph Cluster (stealth)",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": true
+    },
+    {
+     "id": "liquid/lfm-3-1.7b:free",
+     "name": "LFM3 1.7B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 30,
+     "trains": true
+    }
+   ],
+   "trains": true,
+   "notes": "Send no Authorization header when no key is saved. Verified with real tool calls and streaming on 2026-12-24.",
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "ovh-ai-endpoints",
+   "name": "OVH AI Endpoints",
+   "baseUrl": "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1",
+   "auth": "optional",
+   "tier": "keyless",
+   "signup": "none",
+   "keyUrl": "https://endpoints.ai.cloud.ovh.net/",
+   "browser": "yes",
+   "limitsText": "Without a key: one request per model, then a wait until the end of the month (checked 24 Dec 2026). With a key: 400 requests a minute, pay-as-you-go",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "DeepSeek-V4.1-Flash-1017",
+     "name": "DeepSeek V4.1 Flash 1017",
+     "context": 1050000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "Qwen3.5-397B-A17B",
+     "name": "Qwen3.5 397B A17B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "laguna-xs-2.1",
+     "name": "Laguna XS 2.1",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 70,
+     "trains": false
+    },
+    {
+     "id": "gpt-oss-120b",
+     "name": "GPT OSS 120B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "Qwen3.8-27B",
+     "name": "Qwen3.8 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "Qwen3.6-27B",
+     "name": "Qwen3.6 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 64,
+     "trains": false
+    },
+    {
+     "id": "qwen3.6-35b-a3b",
+     "name": "Qwen3.6 35B A3B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 64,
+     "trains": false
+    },
+    {
+     "id": "qwen3-vl-30b-a3b",
+     "name": "Qwen3 VL 30B A3B",
+     "context": 33000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "Qwen3.5-9B",
+     "name": "Qwen3.5 9B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "nemotron3-nano-30b",
+     "name": "Nemotron 3 Nano 30B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 56,
+     "trains": false
+    },
+    {
+     "id": "nemotron3-omni-30b",
+     "name": "Nemotron 3 Nano Omni 30B",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 56,
+     "trains": false
+    },
+    {
+     "id": "gemma-4-26b-a4b",
+     "name": "Gemma 4 26B A4B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 54,
+     "trains": false
+    },
+    {
+     "id": "Meta-Llama-3_3-70B-Instruct",
+     "name": "Llama 3.3 70B Instruct",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 52,
+     "trains": false
+    },
+    {
+     "id": "gpt-oss-20b",
+     "name": "GPT OSS 20B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 50,
+     "trains": false
+    },
+    {
+     "id": "Mistral-Small-3.2-24B-Instruct-2506",
+     "name": "Mistral Small 3.2 24B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "Qwen2.5-VL-72B-Instruct",
+     "name": "Qwen2.5 VL 72B Instruct",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "solaria-3",
+     "name": "Solaria 3",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "notes": "Without a key we got one request per model, then HTTP 429 until the end of the month (checked 2026-12-24). Not used for automatic routing without a key.",
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "agnes-ai",
+   "name": "Agnes AI",
+   "baseUrl": "https://apihub.agnes-ai.com/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://agnes-ai.com",
+   "browser": "yes",
+   "limitsText": "About 30 RPM per account (video 2 RPM), per third-party listings",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "agnes-2.5-flash",
+     "name": "Agnes 2.5 Flash",
+     "context": 512000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "agnes-3.0-flash",
+     "name": "Agnes 3.0 Flash",
+     "context": 512000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "ai-horde",
+   "name": "AI Horde (OpenAI-compatible front)",
+   "baseUrl": "https://oai.aihorde.net/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://aihorde.net",
+   "browser": "yes",
+   "limitsText": "Queue-based; anonymous requests have the lowest priority, registered users earn kudos for priority · No fixed cap (volunteer capacity)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "koboldcpp/Qwen3-4B",
+     "name": "Qwen3 4B",
+     "context": 8000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "koboldcpp/Llama-3.2-1B-Instruct",
+     "name": "Llama 3.2 1B Instruct",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 42,
+     "trains": false
+    },
+    {
+     "id": "koboldcpp/L3-8B-Stheno-v3.2",
+     "name": "L3 8B Stheno v3.2",
+     "context": 8000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "koboldcpp/Rocinante-XL-16B-v1",
+     "name": "Rocinante XL 16B",
+     "context": 16000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "aion-labs",
+   "name": "Aion Labs",
+   "baseUrl": "https://api.aionlabs.ai/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://www.aionlabs.ai/pricing/",
+   "browser": "yes",
+   "limitsText": "Not published (daily credit allowance) · Daily free credit allowance (amount not published by Aion Labs)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "aion-labs/aion-2.0",
+     "name": "Aion 2.0",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "aion-labs/aion-3.0-mini",
+     "name": "Aion 3.0 Mini",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "aion-labs/aion-3.5-mini",
+     "name": "Aion 3.5 Mini",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "cohere",
+   "name": "Cohere",
+   "baseUrl": "https://api.cohere.ai/compatibility/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://cohere.com/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 20
+   },
+   "limitsText": "20 requests/minute · 1,000 API calls/month (trial key)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "command-a-03-2025",
+     "name": "Command A (111B)",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "command-a-reasoning-08-2025",
+     "name": "Command A Reasoning",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "command-a-vision-07-2025",
+     "name": "Command A Vision",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "command-a-plus-05-2026",
+     "name": "Command A+",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "command-r-08-2024",
+     "name": "Command R (08-2024)",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "command-r-plus-08-2024",
+     "name": "Command R+ (08-2024)",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "command-r7b-12-2024",
+     "name": "Command R7B (12-2024)",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "c4ai-aya-expanse-32b",
+     "name": "Aya Expanse 32B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "north-mini-code-1.0",
+     "name": "North Mini Code",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "freeinference",
+   "name": "FreeInference",
+   "baseUrl": "https://freeinference.org/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://freeinference.org",
+   "browser": "no",
+   "limitsText": "Not published (\"generous quota\"; HTTP 429 when rate-limited) · No published daily cap",
+   "discover": "none",
+   "models": [
+    {
+     "id": "deepseek-v4-flash",
+     "name": "DeepSeek V4 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "qwen3.6-35b",
+     "name": "Qwen3.6 35B A3B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 64,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "google-ai-studio",
+   "name": "Google AI Studio",
+   "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://aistudio.google.com/",
+   "browser": "yes",
+   "limitsText": "Varies by model (per-model limits are now shown only inside AI Studio) · Varies by model (shown in AI Studio). Free: Gemini 4 Hydrogen, Gemini 3.x Flash / Flas…",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "gemini-3.8-flash",
+     "name": "Gemini 3.8 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "gemini-3-flash-preview",
+     "name": "Gemini 3 Flash Preview",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "gemini-3.1-flash-lite",
+     "name": "Gemini 3.1 Flash-Lite",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "gemini-3.5-flash-lite",
+     "name": "Gemini 3.5 Flash-Lite",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "gemini-3.6-flash",
+     "name": "Gemini 3.6 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "gemini-4-hydrogen",
+     "name": "Gemini 4 Hydrogen",
+     "context": 0,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "gemma-4-31b-it",
+     "name": "Gemma 4 31B IT",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    },
+    {
+     "id": "gemma-4-26b-a4b-it",
+     "name": "Gemma 4 26B A4B IT",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 54,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "groq",
+   "name": "Groq",
+   "baseUrl": "https://api.groq.com/openai/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://console.groq.com/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 30,
+    "rpd": 1000,
+    "tpm": 8000,
+    "tpd": 200000
+   },
+   "limitsText": "30 RPM; 8K TPM on most chat models (varies by model) · 1,000 requests/day and 200K tokens/day on gpt-oss / Qwen (varies by model)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "openai/gpt-oss-120b",
+     "name": "GPT-OSS 120B",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "qwen/qwen3.8-27b",
+     "name": "Qwen3.8 27B",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "openai/gpt-oss-20b",
+     "name": "GPT-OSS 20B",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 50,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "iflytek-spark-lite",
+   "name": "iFlytek Spark Lite",
+   "baseUrl": "https://spark-api-open.xf-yun.com/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "phone",
+   "keyUrl": "https://www.xfyun.cn/doc/spark/HTTP调用文档.html",
+   "browser": "no",
+   "limitsText": "Not published on the HTTP doc · Not published (Lite is free)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "lite",
+     "name": "Spark Lite",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "kado",
+   "name": "Kado",
+   "baseUrl": "https://api.kado.so/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://kado.so/",
+   "browser": "no",
+   "limits": {
+    "rpm": 60
+   },
+   "limitsText": "60 requests/min and 5 concurrent requests per end user · 1,000 requests per end user per UTC day (routed to overflow after 200)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "kado-overflow",
+     "name": "Kado Overflow (DeepSeek-V4-Flash)",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "kado",
+     "name": "Kado Standard (DeepSeek-V4.1-Flash-1017)",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "llm-kiwi",
+   "name": "LLM.kiwi",
+   "baseUrl": "https://api.llm.kiwi/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://llm.kiwi/pricing",
+   "browser": "unknown",
+   "limitsText": "Baseline rate limits (figures not published)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "minimax-m3",
+     "name": "MiniMax M3",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "nemotron-3-ultra",
+     "name": "Nemotron 3 Ultra",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "nemotron-3-super",
+     "name": "Nemotron 3 Super",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 56,
+     "trains": false
+    },
+    {
+     "id": "auto",
+     "name": "Auto router",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "minimax-m2.5",
+     "name": "MiniMax M2.5",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "logfare",
+   "name": "Logfare",
+   "baseUrl": "https://logfare.ai/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://logfare.ai/register",
+   "browser": "no",
+   "limitsText": "Fair-use limits (figures not published)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "deepseek-v4.1-flash",
+     "name": "DeepSeek V4.1 Flash",
+     "context": 1048576,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 72,
+     "trains": true
+    },
+    {
+     "id": "deepseek-v4.1-flash-1017",
+     "name": "DeepSeek V4.1 Flash 1017",
+     "context": 1048576,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 72,
+     "trains": true
+    },
+    {
+     "id": "logfare/auto",
+     "name": "Logfare Auto (router)",
+     "context": 0,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 40,
+     "trains": true
+    }
+   ],
+   "trains": true,
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "merkium",
+   "name": "Merkium",
+   "baseUrl": "https://chat.merkium.nl/api/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://chat.merkium.nl",
+   "browser": "no",
+   "limits": {
+    "rpm": 30
+   },
+   "limitsText": "30 requests/minute per API key (HTTP 429 with Retry-After)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "ceres-1.0",
+     "name": "Ceres 1.0",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "ceres-1.0-pro",
+     "name": "Ceres 1.0 Pro",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "ganymede-1.1",
+     "name": "Ganymede 1.1",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "pluto-1.1-flash",
+     "name": "Pluto 1.1 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "pluto-1.1-pro",
+     "name": "Pluto 1.1 Pro",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "pluto-1.2-flash",
+     "name": "Pluto 1.2 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "pluto-1.2-pro",
+     "name": "Pluto 1.2 Pro",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "mixlayer",
+   "name": "Mixlayer",
+   "baseUrl": "https://models.mixlayer.ai/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://docs.mixlayer.com/credits-and-limits",
+   "browser": "no",
+   "limitsText": "Per-organization, per-model RPM/TPM (values shown in console only)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "qwen/qwen3.5-4b-free",
+     "name": "Qwen3.5 4B (free)",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "modelscope",
+   "name": "ModelScope",
+   "baseUrl": "https://api-inference.modelscope.cn/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "phone",
+   "keyUrl": "https://modelscope.cn",
+   "browser": "yes",
+   "limitsText": "Concurrency limited dynamically according to platform load · Counted in Magicubes: about 0.5, 1 or 2 per call depending on model size",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-ai/DeepSeek-V4-Flash-0731",
+     "name": "DeepSeek V4 Flash 0731",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-ai/DeepSeek-V4-Pro-0813",
+     "name": "DeepSeek V4 Pro 0813",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+     "name": "DeepSeek V4.1 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+     "name": "DeepSeek V4.1 Flash (1017)",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "ZhipuAI/GLM-5.2",
+     "name": "GLM-5.2",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen3.5-397B-A17B",
+     "name": "Qwen3.5 397B A17B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "MiniMax/MiniMax-M3",
+     "name": "MiniMax M3",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "ZhipuAI/GLM-4.7-Flash",
+     "name": "GLM-4.7 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen3.8-27B",
+     "name": "Qwen3.8 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen3.8-Flash-Next",
+     "name": "Qwen3.8 Flash Next",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen3.5-122B-A10B",
+     "name": "Qwen3.5 122B A10B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen3.5-27B",
+     "name": "Qwen3.5 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen3.5-35B-A3B",
+     "name": "Qwen3.5 35B A3B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "stepfun-ai/Step-5-Preview",
+     "name": "Step 5 Preview",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 56,
+     "trains": false
+    },
+    {
+     "id": "PaddlePaddle/ERNIE-4.5-300B-A47B-PT",
+     "name": "ERNIE 4.5 300B A47B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "Shanghai_AI_Laboratory/Intern-S2-Preview",
+     "name": "Intern-S2 Preview",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "OpenGVLab/InternVL3_5-241B-A28B",
+     "name": "InternVL3.5 241B A28B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "meituan-longcat/LongCat-Flash-Lite",
+     "name": "LongCat Flash Lite",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "nex-agi/Nex-N2.5-Pro",
+     "name": "Nex N2.5 Pro",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "stepfun-ai/Step-3.5-Flash",
+     "name": "Step 3.5 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "stepfun-ai/Step-3.7-Flash",
+     "name": "Step 3.7 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "nlp-cloud",
+   "name": "NLP Cloud",
+   "baseUrl": "https://api.nlpcloud.io/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://nlpcloud.com/",
+   "browser": "no",
+   "limitsText": "Variable, very limited throughput; 2 parallel requests",
+   "discover": "none",
+   "models": [
+    {
+     "id": "gpt-oss-120b",
+     "name": "GPT-OSS 120B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "finetuned-llama-3-70b",
+     "name": "Fine-tuned LLaMA 3.3 70B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 42,
+     "trains": false
+    },
+    {
+     "id": "chatdolphin",
+     "name": "ChatDolphin",
+     "context": 8000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "nous-portal",
+   "name": "Nous Portal",
+   "baseUrl": "https://inference-api.nousresearch.com/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "card",
+   "keyUrl": "https://portal.nousresearch.com",
+   "browser": "yes",
+   "limitsText": "Standard rate limits (figures not published) · Free models only (no monthly credit)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "upstage/solar-mini4:free",
+     "name": "Upstage Solar Mini 4",
+     "context": 524000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "tencent/hy4-flash:free",
+     "name": "Hunyuan Hy4 Flash",
+     "context": 1050000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "qwen/qwen4-max:free",
+     "name": "Qwen4 Max",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "stepfun/step-3.7-flash:free",
+     "name": "StepFun Step 3.7 Flash",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "novai",
+   "name": "NovAI",
+   "baseUrl": "https://aiapi-pro.com/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://aiapi-pro.com/register",
+   "browser": "yes",
+   "limits": {
+    "rpm": 5
+   },
+   "limitsText": "5 requests/minute · 10 free-model calls/day (5 free video generations/day), reset 00:00 UTC+8",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "glm-4.7-flash",
+     "name": "GLM-4.7-Flash",
+     "context": 202000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "glm-4.6v-flash",
+     "name": "GLM-4.6V-Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "glm-4.1v-thinking-flash",
+     "name": "GLM-4.1V-Thinking-Flash",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "nvidia-nim",
+   "name": "NVIDIA NIM",
+   "baseUrl": "https://integrate.api.nvidia.com/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "phone",
+   "keyUrl": "https://build.nvidia.com/explore/discover",
+   "browser": "no",
+   "limits": {
+    "rpm": 40
+   },
+   "limitsText": "~40 RPM (varies per model, not published)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+     "name": "Nemotron 3.5 Super VL",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 74,
+     "trains": false
+    },
+    {
+     "id": "z-ai/glm-5.3-flash",
+     "name": "GLM-5.3 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+     "name": "Nemotron 3.5 Lightning 30B A3B",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "poolside/laguna-xs-2.1",
+     "name": "Laguna XS 2.1",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 70,
+     "trains": false
+    },
+    {
+     "id": "moonshotai/kimi-k3.1-pro",
+     "name": "Kimi K3.1 Pro",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "minimaxai/minimax-m3.1-flash",
+     "name": "MiniMax M3.1 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "mistralai/mistral-large-4-1t-a52b",
+     "name": "Mistral Large 4",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+     "name": "Nemotron 3 Nano Omni 30B (reasoning)",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3-ultra-550b-a55b",
+     "name": "Nemotron 3 Ultra 550B A55B",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-4-31b-it",
+     "name": "Gemma 4 31B IT",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3.5-bolt-e4b",
+     "name": "Nemotron 3.5 Bolt E4B (vision)",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 56,
+     "trains": false
+    },
+    {
+     "id": "stepfun-ai/step-5-preview",
+     "name": "Step 5 Preview",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 56,
+     "trains": false
+    },
+    {
+     "id": "nvidia/cosmos-reason2-8b",
+     "name": "Cosmos Reason 2 8B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-3-12b-it",
+     "name": "Gemma 3 12B IT",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "meta/muse-glimmer-30b",
+     "name": "Muse Glimmer 30B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "opentyphoon",
+   "name": "OpenTyphoon (Typhoon API)",
+   "baseUrl": "https://api.opentyphoon.ai/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://opentyphoon.ai",
+   "browser": "yes",
+   "limitsText": "5 requests/second, 200 RPM (text models); 20 RPM for OCR · No daily cap published",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "typhoon-v2.5-30b-a3b-instruct",
+     "name": "Typhoon 2.5 30B A3B Instruct",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "plugsky",
+   "name": "Plugsky",
+   "baseUrl": "https://api.plugsky.com/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://plugsky.com/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 30,
+    "rpd": 500
+   },
+   "limitsText": "30 RPM · 500 requests/day (about 100/day for accounts created from 2 Nov 2026)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "plugsky-lite",
+     "name": "plugsky-lite",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "plugsky-micro",
+     "name": "plugsky-micro",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "pollinations-ai",
+   "name": "Pollinations.ai",
+   "baseUrl": "https://gen.pollinations.ai/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://pollinations.ai",
+   "browser": "yes",
+   "limitsText": "API key required (anonymous access removed); no card · Free usage paid from Quest Pollen earned in the dashboard",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek/deepseek-v4-flash",
+     "name": "DeepSeek V4 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "z-ai/glm-5.3-flash",
+     "name": "GLM 5.3 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "moonshotai/kimi-k2.6",
+     "name": "Kimi K2.6",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "mistralai/mistral-large-3",
+     "name": "Mistral Large 3",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "openai/gpt-oss-20b",
+     "name": "GPT-OSS 20B",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 50,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "routeway",
+   "name": "Routeway",
+   "baseUrl": "https://api.routeway.ai/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://routeway.ai/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 5,
+    "rpd": 200
+   },
+   "limitsText": "5 RPM on :free models · 200 requests/day",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "minimax-m3.1-flash:free",
+     "name": "MiniMax M3.1 Flash (free)",
+     "context": 42000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "sea-lion-api",
+   "name": "SEA-LION API",
+   "baseUrl": "https://api.sea-lion.ai/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://docs.sea-lion.ai/guides/inferencing/api",
+   "browser": "yes",
+   "limits": {
+    "rpm": 10
+   },
+   "limitsText": "10 requests/minute per user (increase on request: sealion@aisingapore.org)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "aisingapore/Llama-SEA-LION-v3.5-70B-R",
+     "name": "Llama SEA-LION v3.5 70B Reasoning",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 42,
+     "trains": false
+    },
+    {
+     "id": "aisingapore/Qwen-SEA-LION-v4.5-27B-IT",
+     "name": "Qwen SEA-LION v4.5 27B Instruct",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "sensenova",
+   "name": "SenseNova (SenseTime)",
+   "baseUrl": "https://token.sensenova.cn/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "phone",
+   "keyUrl": "https://www.sensenova.cn/token-plan",
+   "browser": "no",
+   "limitsText": "Not published (\"限时放量\" during public beta)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "sensenova-6.8-flash-lite",
+     "name": "SenseNova 6.8 Flash Lite",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "siliconflow",
+   "name": "SiliconFlow",
+   "baseUrl": "https://api.siliconflow.cn/v1",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "phone",
+   "keyUrl": "https://www.siliconflow.cn/pricing",
+   "browser": "yes",
+   "limitsText": "Fixed limits on free models, shown in the console after login · Not published on the public site",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-ai/DeepSeek-R1-0528-Qwen3-8B",
+     "name": "DeepSeek R1 0528 Qwen3 8B",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen3-8B",
+     "name": "Qwen3 8B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen3.5-4B",
+     "name": "Qwen3.5 4B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "THUDM/GLM-4-9B-0414",
+     "name": "GLM-4 9B 0414",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "THUDM/GLM-Z1-9B-0414",
+     "name": "GLM-Z1 9B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen2.5-7B-Instruct",
+     "name": "Qwen2.5 7B Instruct",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "XingChenAGI/Xing4.0-29B",
+     "name": "Xing4.0 29B A4B",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "z-ai",
+   "name": "Z.AI (GLM)",
+   "baseUrl": "https://api.z.ai/api/paas/v4",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "email",
+   "keyUrl": "https://z.ai/",
+   "browser": "no",
+   "limits": {
+    "rpm": 60,
+    "rpd": 1000
+   },
+   "limitsText": "~1 request/second (Flash models) · ~1,000 requests/day (Flash tier)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "glm-4.7-flash",
+     "name": "GLM-4.7-Flash",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "glm-4.6v-flash",
+     "name": "GLM-4.6V-Flash (vision)",
+     "context": 0,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "glm-4.5-flash",
+     "name": "GLM-4.5-Flash",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "zhipu-bigmodel",
+   "name": "Zhipu BigModel (China)",
+   "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+   "auth": "bearer",
+   "tier": "permanent",
+   "signup": "phone",
+   "keyUrl": "https://docs.bigmodel.cn/cn/guide/start/model-overview",
+   "browser": "no",
+   "limitsText": "Low concurrency on free Flash models (GLM-4.7-Flash reported at 1 concurrent request)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "glm-4.7-flash",
+     "name": "GLM-4.7-Flash",
+     "context": 200000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "glm-4.6v-flash",
+     "name": "GLM-4.6V-Flash (vision)",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "glm-4.5-flash",
+     "name": "GLM-4.5-Flash",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    },
+    {
+     "id": "glm-4-flash-250414",
+     "name": "GLM-4-Flash-250414",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "glm-4.1v-thinking-flash",
+     "name": "GLM-4.1V-Thinking-Flash",
+     "context": 64000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "glm-4v-flash",
+     "name": "GLM-4V-Flash",
+     "context": 16000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "aihubmix",
+   "name": "AIHubMix (free models)",
+   "baseUrl": "https://aihubmix.com/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://aihubmix.com",
+   "browser": "yes",
+   "limits": {
+    "rpm": 5,
+    "rpd": 100,
+    "tpd": 1000000
+   },
+   "limitsText": "5 RPM per account on most *-free routes · 100 requests/day and 1M tokens/day per account (500 RPD on some, e.g. glm-4.7-flash-free, coding-minimax-m3-free)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "coding-glm-5.3-free",
+     "name": "Coding GLM 5.3 (free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "coding-glm-5.3-flash-free",
+     "name": "Coding GLM 5.3 Flash (free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "coding-kimi-k3-free",
+     "name": "Coding Kimi K3 (free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "coding-minimax-m3-free",
+     "name": "Coding MiniMax M3 (free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "glm-4.7-flash-free",
+     "name": "GLM 4.7 Flash (free)",
+     "context": 200000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "nemotron-3-ultra-550b-a55b-free",
+     "name": "Nemotron 3 Ultra 550B A55B (free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "gemma-4-31b-it-free",
+     "name": "Gemma 4 31B IT (free)",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    },
+    {
+     "id": "xiaomi-mimo-v2.6-pro-free",
+     "name": "Xiaomi MiMo V2.6 Pro (free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "amd-radeon-cloud",
+   "name": "AMD Radeon Cloud (Token Factory)",
+   "baseUrl": "https://developer.amd.com.cn/radeon/api/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "phone",
+   "keyUrl": "https://developer.amd.com.cn/radeon/tokenfactory",
+   "browser": "no",
+   "limitsText": "20 RPM per account, 30 RPM per API key, 120 RPM per IP, 8 concurrent requests per key · Daily cap in points (pts), per account; resets 00:00 UTC+8",
+   "discover": "none",
+   "models": [
+    {
+     "id": "DeepSeek-V4.1-Flash",
+     "name": "DeepSeek-V4.1-Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "GLM-5.3-Flash",
+     "name": "GLM-5.3-Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "Qwen3.8-27B",
+     "name": "Qwen3.8-27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "Qwen3.8-Flash-Next",
+     "name": "Qwen3.8-Flash-Next",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "Gemma-4-31B-IT",
+     "name": "Gemma-4-31B-IT",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    },
+    {
+     "id": "MiMo-V2.6-Flash",
+     "name": "MiMo-V2.6-Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "MiniCPM-V-4.7-35B-A3B",
+     "name": "MiniCPM-V-4.7-35B-A3B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "anyapi",
+   "name": "AnyAPI",
+   "baseUrl": "https://api.anyapi.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://dash.anyapi.ai/",
+   "browser": "yes",
+   "limitsText": "Limited API calls on the Free plan (figures not published) · 100K AnyTokens/day",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "qwen/qwen2.5-coder-32b-instruct:free",
+     "name": "Qwen2.5 Coder 32B Instruct (free)",
+     "context": 131072,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 76,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-3n-4b:free",
+     "name": "Gemma 3n 4B (free)",
+     "context": 32768,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "axforge",
+   "name": "AxForge",
+   "baseUrl": "https://api.axforge.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "card",
+   "keyUrl": "https://axforge.ai/",
+   "browser": "yes",
+   "limitsText": "120 calls/minute per key for each kind of call; 1 concurrent call on free accounts",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "glm-5.3-flash",
+     "name": "GLM-5.3-Flash",
+     "context": 500000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "qwen3.8-27b",
+     "name": "Qwen3.8 27B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "qwen3.8-flash-next",
+     "name": "Qwen3.8 Flash Next",
+     "context": 500000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "mimo-v2.6-flash",
+     "name": "MiMo-V2.6-Flash",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "bazaarlink",
+   "name": "BazaarLink",
+   "baseUrl": "https://api.bazaarlink.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://bazaarlink.ai/free",
+   "browser": "yes",
+   "limits": {
+    "rpm": 10
+   },
+   "limitsText": "10 RPM (20 RPM with any credit), 2 concurrent requests · 60 weighted units/day (120 with credit), resets 00:00 UTC",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek/deepseek-v4-flash-0731free:free",
+     "name": "DeepSeek V4 Flash 0731 (free)",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3.5-lightning-free:free",
+     "name": "Nemotron 3.5 Lightning (free)",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "qwen/qwen3.7-flash:free",
+     "name": "Qwen3.7 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "stealth/glyph-cluster:free",
+     "name": "Glyph Cluster (stealth)",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "cheapllm",
+   "name": "CheapLLM",
+   "baseUrl": "https://cheapllm.shop/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://cheapllm.shop/",
+   "browser": "yes",
+   "limitsText": "No per-key RPM/TPM cap; one request at a time per account",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-v4.1-flash-1017",
+     "name": "DeepSeek V4.1 Flash 1017",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "gonka-broker",
+   "name": "Gonka Broker",
+   "baseUrl": "https://proxy.gonkabroker.com/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "phone",
+   "keyUrl": "https://gonkabroker.com",
+   "browser": "yes",
+   "limitsText": "Network limits (see docs.gonkabroker.com Limits & Quotas) · Monthly free token grant after SMS verification (does not accumulate)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-ai/DeepSeek-V4-Flash-0731",
+     "name": "DeepSeek V4 Flash 0731",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/GLM-5.3-Flash",
+     "name": "GLM-5.3 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "MiniMaxAI/MiniMax-M2.7",
+     "name": "MiniMax M2.7",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "hanzo-ai",
+   "name": "Hanzo AI",
+   "baseUrl": "https://api.hanzo.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://hanzo.ai/",
+   "browser": "yes",
+   "limits": {
+    "rpd": 50
+   },
+   "limitsText": "50 requests/day (provider's published figure)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "zen-coder",
+     "name": "Zen Coder",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 76,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+     "name": "Nemotron 3.5 Lightning 30B",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3-ultra-550b-a55b",
+     "name": "Nemotron 3 Ultra",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "hanzo/zen",
+     "name": "Hanzo Zen",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "zen-vl",
+     "name": "Zen VL",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "inferbase",
+   "name": "Inferbase",
+   "baseUrl": "https://api.inferbase.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://inferbase.ai",
+   "browser": "no",
+   "limits": {
+    "rpd": 100
+   },
+   "limitsText": "100 managed requests per day · $0.50 of managed model usage per day; 5,000 requests per month",
+   "discover": "none",
+   "models": [
+    {
+     "id": "deepseek-v4-flash",
+     "name": "DeepSeek V4 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "openai-gpt-oss-120b",
+     "name": "GPT-OSS 120B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "qwen3-6-27b",
+     "name": "Qwen3.6 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "google-gemma-4-31b-it",
+     "name": "Gemma 4 31B IT",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "inpherio",
+   "name": "Inpherio",
+   "baseUrl": "https://inpherio.co.uk/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://inpherio.co.uk/",
+   "browser": "no",
+   "limitsText": "Up to 50 calls/hour per model (each model has its own limit); one free request at a time · Up to 100 free calls/day across all free models",
+   "discover": "none",
+   "models": [
+    {
+     "id": "qwen3.5:0.8b",
+     "name": "Qwen3.5 0.8B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "qwen3.5:2b",
+     "name": "Qwen3.5 2B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "granite3.3:2b",
+     "name": "Granite 3.3 2B",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "kiosapi-id",
+   "name": "Kiosapi.id",
+   "baseUrl": "https://api.kiosapi.id/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://kiosapi.id/pricing",
+   "browser": "yes",
+   "limits": {
+    "rpm": 5,
+    "rpd": 50
+   },
+   "limitsText": "5 requests/minute (free models) · 50 requests/day per account shared across free models, reset 07:00 WIB",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "zai/glm-4.7-flash",
+     "name": "GLM 4.7 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-4-26b",
+     "name": "Gemma 4 26B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 54,
+     "trains": false
+    },
+    {
+     "id": "aisingapore/sea-lion-27b",
+     "name": "SEA-LION 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "llmtr",
+   "name": "LLMTR",
+   "baseUrl": "https://llmtr.com/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://llmtr.com/en/terms",
+   "browser": "no",
+   "limitsText": "Not published; lower allowance in an account's first 24h · Per-model daily allowance (e.g. 200K tokens/day on dated previews)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "nvidia/nemotron-3.5-super-vl-free",
+     "name": "Nemotron 3.5 Super VL (free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 74,
+     "trains": false
+    },
+    {
+     "id": "evren/deepseek-v4.1-flash-tr",
+     "name": "DeepSeek V4.1 Flash",
+     "context": 1050000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "evren/glm-5.3-fp8",
+     "name": "GLM-5.3",
+     "context": 512000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "qwen/qwen3.8-27b-free",
+     "name": "Qwen3.8 27B (free)",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "evren/qwen3.8-flash-next",
+     "name": "Qwen3.8 Flash Next",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3-ultra-550b-a55b",
+     "name": "Nemotron 3 Ultra 550B",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "evren/gemma-4-31b",
+     "name": "Gemma 4 31B",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    },
+    {
+     "id": "lgai/k-exaone-2.5",
+     "name": "K-EXAONE 2.5",
+     "context": 524000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "meganova-ai",
+   "name": "MegaNova AI",
+   "baseUrl": "https://api.meganova.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://docs.meganova.ai/tiers",
+   "browser": "yes",
+   "limitsText": "Tier 1 (free): 20-200 RPM · Tier 1: 50-500 free-model requests/day (varies by model)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "zai-org/GLM-4.7-Flash",
+     "name": "GLM 4.7 Flash (needs $1 top-up per third-party list)",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "mistralai/Mistral-Small-3.2-24B-Instruct-2506",
+     "name": "Mistral Small 3.2 24B",
+     "context": 8000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "Sao10K/L3-70B-Euryale-v2.1",
+     "name": "L3 70B Euryale v2.1",
+     "context": 8000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "Sao10K/L3-8B-Stheno-v3.2",
+     "name": "L3 8B Stheno v3.2",
+     "context": 8000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "Steelskull/L3.3-MS-Nevoria-70b",
+     "name": "L3.3 MS Nevoria 70B",
+     "context": 65000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "meganova-ai/manta-flash-1.0",
+     "name": "Manta Flash 1.0",
+     "context": 16000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "meganova-ai/manta-mini-1.0",
+     "name": "Manta Mini 1.0",
+     "context": 8000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "meganova-ai/manta-pro-1.0",
+     "name": "Manta Pro 1.0",
+     "context": 65000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "FallenMerick/MN-Violet-Lotus-12B",
+     "name": "MN Violet Lotus 12B",
+     "context": 66000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "BruhzWater/Sapphira-L3.3-70b-0.1",
+     "name": "Sapphira L3.3 70B",
+     "context": 66000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "moark",
+   "name": "Moark (Gitee AI)",
+   "baseUrl": "https://api.moark.com/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "phone",
+   "keyUrl": "https://moark.com/docs/FAQ",
+   "browser": "yes",
+   "limitsText": "100 free calls/day per user (free experience access token)",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-v4-flash-0731",
+     "name": "DeepSeek V4 Flash 0731",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "GLM-5.3-Flash",
+     "name": "GLM 5.3 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "qwen3.8-27b",
+     "name": "Qwen3.8 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "munito",
+   "name": "Munito AI",
+   "baseUrl": "https://api.munito.ai/inference/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "phone",
+   "keyUrl": "https://console.munito.ai/",
+   "browser": "no",
+   "limitsText": "Daily free allowance (amount not published on the pricing page)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "deepseek-ai/deepseek-v4-flash",
+     "name": "DeepSeek V4 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-ai/deepseek-v4.1-flash-1017",
+     "name": "DeepSeek V4.1 Flash 1017",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/glm-5.3-flash",
+     "name": "GLM-5.3-Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "qwen/qwen3.8-27b",
+     "name": "Qwen3.8 27B",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-4-12b",
+     "name": "Gemma 4 12B",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 54,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "openrouter",
+   "name": "OpenRouter",
+   "baseUrl": "https://openrouter.ai/api/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://openrouter.ai/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 20,
+    "rpd": 50
+   },
+   "limitsText": "20 requests/minute · 50 requests/day (up to 1000 with $10 topup)",
+   "discover": "openrouter",
+   "models": [
+    {
+     "id": "nvidia/nemotron-3.5-super-vl:free",
+     "name": "Nemotron 3.5 Super VL",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 74,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3.5-lightning:free",
+     "name": "NVIDIA Nemotron 3.5 Lightning",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "recursive/flint-v1.0:free",
+     "name": "Recursive Flint v1.0 (free)",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 70,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+     "name": "Nemotron 3 Nano Omni 30B A3B Reasoning",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3-ultra-550b-a55b:free",
+     "name": "NVIDIA Nemotron 3 Ultra",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-4-31b-it:free",
+     "name": "Gemma 4 31B IT",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    },
+    {
+     "id": "particle-ai/particle-1:free",
+     "name": "Particle-1",
+     "context": 1050000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 56,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-4-26b-a4b-it:free",
+     "name": "Gemma 4 26B A4B IT",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 54,
+     "trains": false
+    },
+    {
+     "id": "cohere/north-mini-code:free",
+     "name": "Cohere North Mini Code",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "dots-studio/dots-3-note-preview:free",
+     "name": "Dots3-Note Preview",
+     "context": 512000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "baidu/ernie-5.5-flash-preview:free",
+     "name": "ERNIE 5.5 Flash Preview",
+     "context": 1020000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "inclusionai/ling-3.2-flash:free",
+     "name": "Ling 3.2 Flash",
+     "context": 1050000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "liquid/lfm-3-1.7b:free",
+     "name": "LFM3 1.7B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 30,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "orcarouter",
+   "name": "OrcaRouter",
+   "baseUrl": "https://api.orcarouter.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://www.orcarouter.ai/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 10,
+    "rpd": 50
+   },
+   "limitsText": "10 RPM without top-up (Hy4 preview: 50 RPM) · 50 requests/day without top-up (Hy4 preview: 250/day), reset at 00:00 UTC",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek/deepseek-v4-flash-free",
+     "name": "DeepSeek V4 Flash (Free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek/deepseek-v4.1-flash-free",
+     "name": "DeepSeek V4.1 Flash (Free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "z-ai/glm-5.3-flash-free",
+     "name": "GLM 5.3 Flash (Free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "tencent/hy3-free",
+     "name": "Tencent Hy3 (Free)",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "tencent/hy4-preview-free",
+     "name": "Tencent Hy4 preview (Free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "requesty",
+   "name": "Requesty",
+   "baseUrl": "https://router.requesty.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://requesty.ai/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 20,
+    "rpd": 200
+   },
+   "limitsText": "20 RPM on free models (60 RPM for paying orgs) · 200 requests/day (new orgs) / 1,000/day (paying orgs), shared across free models",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "nvidia/nemotron-3.5-lightning-30b-a3b",
+     "name": "Nemotron 3.5 Lightning 30B A3B",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+     "name": "Nemotron 3 Nano Omni Reasoning",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3-ultra-550b-a55b",
+     "name": "NVIDIA Nemotron 3 Ultra",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-4-31b-it",
+     "name": "Gemma 4 31B IT",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    },
+    {
+     "id": "nvidia/nemotron-3-nano-30b-a3b",
+     "name": "Nemotron 3 Nano 30B A3B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 56,
+     "trains": false
+    },
+    {
+     "id": "novita/ling-3.1-flash",
+     "name": "inclusionAI Ling 3.1 Flash",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "nvidia/muse-glimmer-30b",
+     "name": "Meta Muse Glimmer 30B",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "mistral/leanstral-1-5",
+     "name": "Mistral Leanstral 1.5",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "runcrate",
+   "name": "Runcrate (free inference)",
+   "baseUrl": "https://api.runcrate.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://www.runcrate.ai/inference/free",
+   "browser": "yes",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+     "name": "DeepSeek V4.1 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/GLM-5.3",
+     "name": "GLM 5.3",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/GLM-5.3-Flash",
+     "name": "GLM 5.3 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "openai/gpt-oss-120b",
+     "name": "gpt-oss 120B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "Qwen/Qwen3.8-Flash",
+     "name": "Qwen3.8 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "sail-research",
+   "name": "Sail Research",
+   "baseUrl": "https://api.sailresearch.com/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "card",
+   "keyUrl": "https://docs.sailresearch.com/pricing",
+   "browser": "no",
+   "limitsText": "Not published for Free plan (most relaxed on flex window) · Credit-based",
+   "discover": "none",
+   "models": [
+    {
+     "id": "deepseek-ai/DeepSeek-V4-Pro-0813",
+     "name": "DeepSeek V4 Pro 0813",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+     "name": "DeepSeek V4.1 Flash 1017",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/GLM-5.3",
+     "name": "GLM 5.3",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/GLM-5.3-Flash",
+     "name": "GLM 5.3 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "moonshotai/Kimi-K3",
+     "name": "Kimi K3",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-4-31B-it",
+     "name": "Gemma 4 31B IT",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "simplellm",
+   "name": "SimpleLLM",
+   "baseUrl": "https://api.simplellm.eu/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://simplellm.eu/docs/",
+   "browser": "no",
+   "limitsText": "Account-specific (read via GET /v1/rate-limit) · Free-model hourly/daily request and token allowances (values per account, not published)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "free-gemma-4-E4B",
+     "name": "Gemma E4B Free",
+     "context": 50000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 54,
+     "trains": false
+    },
+    {
+     "id": "free-Llama-3.1-8B-Instruct",
+     "name": "Llama 3.1 8B Free",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 42,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "synap",
+   "name": "Synap",
+   "baseUrl": "https://synap402.com/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://synap402.com/login",
+   "browser": "yes",
+   "limits": {
+    "rpm": 10,
+    "tpd": 100000
+   },
+   "limitsText": "10 requests/minute per key; max 4,096 output tokens per request · 100K tokens + 50 requests/day for the first 7 days, then 50K tokens + 10 requests/day",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "qwen3-coder-30b",
+     "name": "Qwen3 Coder 30B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 76,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "token-harbor",
+   "name": "Token Harbor",
+   "baseUrl": "https://tokenharbor.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://tokenharbor.ai",
+   "browser": "yes",
+   "limits": {
+    "rpm": 60,
+    "rph": 1800
+   },
+   "limitsText": "60 requests/min and 1,800/hour per account (100/min, 3,000/hour per IP) · Free allowance, resets on a rolling 7-day period",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-v4.1-flash:free",
+     "name": "DeepSeek V4.1 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "mimo-v2.6-flash:free",
+     "name": "MiMo V2.6 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "th-rudder",
+     "name": "TH-Rudder",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "vercel-ai-gateway",
+   "name": "Vercel AI Gateway",
+   "baseUrl": "https://ai-gateway.vercel.sh/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://vercel.com/ai-gateway",
+   "browser": "no",
+   "limitsText": "Lower per-model limits than the paid tier (429 on excess) · $5 monthly credit; Free Tier eligible models only",
+   "discover": "none",
+   "models": [
+    {
+     "id": "nvidia/nemotron-3.5-lightning-free",
+     "name": "Nemotron 3.5 Lightning (free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "recursive/flint-v1.0",
+     "name": "Recursive Flint v1.0",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 70,
+     "trains": false
+    },
+    {
+     "id": "openai/gpt-oss-120b",
+     "name": "GPT-OSS 120B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "minimax/minimax-m3.1-flash",
+     "name": "MiniMax M3.1 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "zai/glm-4.7-flash",
+     "name": "GLM-4.7 Flash",
+     "context": 200000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "google/gemini-2.5-flash",
+     "name": "Gemini 2.5 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 62,
+     "trains": false
+    },
+    {
+     "id": "meta/llama-3.3-70b",
+     "name": "Llama 3.3 70B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 52,
+     "trains": false
+    },
+    {
+     "id": "reflection/beam-free",
+     "name": "Beam 1.0 (free)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 50,
+     "trains": false
+    },
+    {
+     "id": "humansand/ampersand-v0.1",
+     "name": "Ampersand v0.1",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "stealth/glyph-cluster",
+     "name": "Glyph Cluster",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "zro",
+   "name": "Zro (MoonMath)",
+   "baseUrl": "https://zro.moonmath.ai/v1",
+   "auth": "bearer",
+   "tier": "renewable",
+   "signup": "email",
+   "keyUrl": "https://zro.moonmath.ai",
+   "browser": "no",
+   "limitsText": "Daily usage allowance (amount not published) · Resets every day (Flash models only)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "deepseek-v4.1-flash",
+     "name": "DeepSeek V4.1 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "amd-token-lab",
+   "name": "AMD Token Lab",
+   "baseUrl": "https://api.tokenlab.amd.com/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://developer.amd.com/member-perks/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 20
+   },
+   "limitsText": "20 requests/minute per key",
+   "discover": "openai",
+   "models": [],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "baichuan-ai",
+   "name": "Baichuan AI",
+   "baseUrl": "https://api.baichuan-ai.com/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://platform.baichuan-ai.com/",
+   "browser": "yes",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "Baichuan-M3",
+     "name": "Baichuan-M3",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "Baichuan-M3-Plus",
+     "name": "Baichuan-M3-Plus",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "Baichuan3-Turbo-128k",
+     "name": "Baichuan3-Turbo-128k",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "Baichuan4",
+     "name": "Baichuan4",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "Baichuan4-Air",
+     "name": "Baichuan4-Air",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "Baichuan4-Turbo",
+     "name": "Baichuan4-Turbo",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "baseten",
+   "name": "Baseten",
+   "baseUrl": "https://inference.baseten.co/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://www.baseten.co/",
+   "browser": "yes",
+   "limitsText": "15 RPM (Basic unverified); 120 RPM (Basic verified); may vary by model",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-ai/DeepSeek-V4-Pro-0813",
+     "name": "DeepSeek V4 Pro 0813",
+     "context": 1048000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-ai/DeepSeek-V4.1-Flash",
+     "name": "DeepSeek V4.1 Flash",
+     "context": 1048000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/GLM-5.3",
+     "name": "GLM 5.3",
+     "context": 1048000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/GLM-5.3-Flash",
+     "name": "GLM 5.3 Flash",
+     "context": 1048000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "openai/gpt-oss-120b",
+     "name": "GPT OSS 120B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "moonshotai/Kimi-K3",
+     "name": "Kimi K3",
+     "context": 1048000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "nvidia/NVIDIA-Nemotron-3-Ultra-550B-A55B",
+     "name": "Nemotron 3 Ultra",
+     "context": 202000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "bf16",
+   "name": "BF16",
+   "baseUrl": "https://api.bf16.ai/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://bf16.ai/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 180
+   },
+   "limitsText": "180 requests/minute, 3 concurrent requests",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek/deepseek-v4.1-flash-uncensored-fast",
+     "name": "DeepSeek V4.1 Flash (Uncensored Fast)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek/deepseek-v4.1-flash-uncensored",
+     "name": "DeepSeek V4.1 Flash (Uncensored)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "bf16/deepseek-v4.1-flash-1017-exl3-2.5bpw",
+     "name": "DeepSeek V4.1 Flash 1017 EXL3 2.5bpw",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/glm-5.3-uncensored",
+     "name": "GLM-5.3 (Uncensored)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/glm-5.3-flash-uncensored",
+     "name": "GLM-5.3 Flash Vision (Uncensored)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "moonshotai/kimi-k3.1-pro-uncensored",
+     "name": "Kimi K3.1 Pro (Uncensored)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "qwen/qwen4-35b-a3b-uncensored",
+     "name": "Qwen4 35B-A3B (Uncensored)",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "cerebras",
+   "name": "Cerebras",
+   "baseUrl": "https://api.cerebras.ai/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "card",
+   "keyUrl": "https://cerebras.ai/inference",
+   "browser": "no",
+   "limits": {
+    "rpm": 5
+   },
+   "limitsText": "5 RPM, 30K uncached / 90K total TPM, 1M tokens per hour and per day (Free Trial) · 1M tokens/day",
+   "discover": "none",
+   "models": [
+    {
+     "id": "gpt-oss-120b",
+     "name": "GPT OSS 120B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "qwen-3.8-27b",
+     "name": "Qwen 3.8 27B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "dahl-inference",
+   "name": "Dahl Inference",
+   "baseUrl": "https://inference.dahl.global/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://inference.dahl.global/",
+   "browser": "yes",
+   "limitsText": "No daily cap: one-time 100M token promotion",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-ai/DeepSeek-V4-Flash-0731",
+     "name": "DeepSeek V4 Flash 0731",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/GLM-5.3-Flash",
+     "name": "GLM-5.3 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "MiniMaxAI/MiniMax-M2.7",
+     "name": "MiniMax M2.7",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "fireworks-ai",
+   "name": "Fireworks AI",
+   "baseUrl": "https://api.fireworks.ai/inference/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://fireworks.ai/",
+   "browser": "yes",
+   "limitsText": "10 RPM (no payment method) / up to 6,000 RPM (with card + credits) · Credit-based",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "accounts/fireworks/models/deepseek-v4p1-flash",
+     "name": "DeepSeek V4.1 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "accounts/fireworks/models/glm-5p3",
+     "name": "GLM 5.3",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "accounts/fireworks/models/glm-5p3-flash",
+     "name": "GLM 5.3 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "accounts/fireworks/models/gpt-oss-120b",
+     "name": "GPT-OSS 120B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "accounts/fireworks/models/kimi-k3",
+     "name": "Kimi K3",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "accounts/fireworks/models/minimax-m3",
+     "name": "MiniMax M3",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+     "name": "Nemotron 3.5 Lightning 30B A3B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 56,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "friendli-ai",
+   "name": "Friendli AI",
+   "baseUrl": "https://inference.friendli.ai/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://friendli.ai/",
+   "browser": "no",
+   "limitsText": "Tier 0: adaptive (60 RPM from Tier 1) · Credit-based",
+   "discover": "none",
+   "models": [
+    {
+     "id": "zai-org/GLM-5.3-Flash",
+     "name": "GLM 5.3 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "zai-org/GLM-5.1",
+     "name": "GLM-5.1",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "google/gemma-4-31B-it",
+     "name": "Gemma 4 31B",
+     "context": 262000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 58,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "hpc-ai-model-apis",
+   "name": "HPC-AI Model APIs",
+   "baseUrl": "https://api.hpc-ai.com/inference/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://www.hpc-ai.com/model-apis",
+   "browser": "no",
+   "limitsText": "Credit-based",
+   "discover": "none",
+   "models": [
+    {
+     "id": "moonshotai/kimi-k2.7-code",
+     "name": "Kimi K2.7 Code",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "hyperbolic",
+   "name": "Hyperbolic",
+   "baseUrl": "https://api.hyperbolic.ai/inference/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "phone",
+   "keyUrl": "https://app.hyperbolic.xyz/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 300
+   },
+   "limitsText": "300 requests/minute per API key · Credit-based",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-v4-flash-0731",
+     "name": "DeepSeek V4 Flash 0731",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-v4.1-flash",
+     "name": "DeepSeek V4.1 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "glm-5.3-flash",
+     "name": "GLM-5.3 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "qwen3.8-27b",
+     "name": "Qwen3.8 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "mimo-v2.6-flash",
+     "name": "MiMo V2.6 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "inception-labs",
+   "name": "Inception Labs",
+   "baseUrl": "https://api.inceptionlabs.ai/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://www.inceptionlabs.ai/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 1000
+   },
+   "limitsText": "1,000 RPM, 1M input tokens/min, 100K output tokens/min (Free Tier) · No daily cap: one-time 100M token grant",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "mercury-2",
+     "name": "Mercury 2",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "mercury-2.5",
+     "name": "Mercury 2.5",
+     "context": 260000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "mercury-3",
+     "name": "Mercury 3",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "novita-ai",
+   "name": "Novita AI",
+   "baseUrl": "https://api.novita.ai/v3/openai",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://novita.ai/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 60
+   },
+   "limitsText": "60 RPM · Credit-based",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "zai-org/glm-5.3",
+     "name": "GLM 5.3",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "qwen/qwen3.8-27b",
+     "name": "Qwen3.8 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "meta-llama/llama-3.3-70b-instruct",
+     "name": "Llama 3.3 70B Instruct",
+     "context": 131000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 52,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "qwen",
+   "name": "Qwen (Alibaba)",
+   "baseUrl": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://bailian.console.alibabacloud.com/",
+   "browser": "yes",
+   "limits": {
+    "rpm": 60
+   },
+   "limitsText": "60 RPM · Credit-based",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "qwen3.8-flash",
+     "name": "Qwen3.8 Flash",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "qwen3.8-max",
+     "name": "Qwen3.8 Max",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "qwen3.7-max",
+     "name": "Qwen3.7 Max",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "qwen3.7-plus",
+     "name": "Qwen3.7 Plus",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "regolo-ai",
+   "name": "Regolo.ai",
+   "baseUrl": "https://api.regolo.ai/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://regolo.ai",
+   "browser": "no",
+   "limitsText": "Not published (trial) · 1M tokens per day during the 30-day trial",
+   "discover": "none",
+   "models": [
+    {
+     "id": "gpt-oss-120b",
+     "name": "GPT-OSS 120B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "qwen3.8-27b",
+     "name": "Qwen3.8 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "mistral-small-4-119b",
+     "name": "Mistral Small 4 119B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "apertus-70b",
+     "name": "Apertus 70B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "gemma4-31b",
+     "name": "Gemma 4 31B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "glm5.2",
+     "name": "GLM-5.2",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "sarvam-ai",
+   "name": "Sarvam AI",
+   "baseUrl": "https://api.sarvam.ai/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "phone",
+   "keyUrl": "https://www.sarvam.ai/api-pricing",
+   "browser": "yes",
+   "limitsText": "Not published (higher on Enterprise) · Credit-based",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "sarvam-105b",
+     "name": "Sarvam 105B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "sarvam-105b-conversations",
+     "name": "Sarvam 105B Conversations",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "scaleway-generative-apis",
+   "name": "Scaleway Generative APIs",
+   "baseUrl": "https://api.scaleway.ai/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://console.scaleway.com/generative-api/models",
+   "browser": "no",
+   "limitsText": "Organization quota in tokens/minute (see console) · Credit-based",
+   "discover": "none",
+   "models": [
+    {
+     "id": "qwen3-coder-30b-a3b-instruct",
+     "name": "Qwen3 Coder 30B A3B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 76,
+     "trains": false
+    },
+    {
+     "id": "devstral-2-123b-instruct-2512",
+     "name": "Devstral 2 123B",
+     "context": 200000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 74,
+     "trains": false
+    },
+    {
+     "id": "deepseek-v4-flash-0731",
+     "name": "DeepSeek V4 Flash (0731)",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-v4.1-flash-1017",
+     "name": "DeepSeek V4.1 Flash (1017)",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "glm-5.3",
+     "name": "GLM 5.3",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "qwen3.5-397b-a17b",
+     "name": "Qwen3.5 397B A17B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "gpt-oss-120b",
+     "name": "GPT-OSS 120B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "qwen3.8-27b",
+     "name": "Qwen3.8 27B",
+     "context": 0,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "qwen3.6-35b-a3b",
+     "name": "Qwen3.6 35B A3B",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 64,
+     "trains": false
+    },
+    {
+     "id": "qwen3-235b-a22b-instruct-2507",
+     "name": "Qwen3 235B A22B Instruct 2507",
+     "context": 250000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "gemma-4-26b-a4b-it",
+     "name": "Gemma 4 26B A4B IT",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 54,
+     "trains": false
+    },
+    {
+     "id": "llama-3.3-70b-instruct",
+     "name": "Llama 3.3 70B Instruct",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 52,
+     "trains": false
+    },
+    {
+     "id": "mistral-small-3.2-24b-instruct-2506",
+     "name": "Mistral Small 3.2 24B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 48,
+     "trains": false
+    },
+    {
+     "id": "gemma-3-27b-it",
+     "name": "Gemma 3 27B IT",
+     "context": 40000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "holo2-30b-a3b",
+     "name": "Holo2 30B A3B",
+     "context": 22000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "mistral-medium-3.5-128b",
+     "name": "Mistral Medium 3.5 128B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "pixtral-12b-2409",
+     "name": "Pixtral 12B",
+     "context": 128000,
+     "tools": "unknown",
+     "vision": true,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "voxtral-small-24b-2507",
+     "name": "Voxtral Small 24B",
+     "context": 32000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "uncensoredlabs",
+   "name": "UncensoredLabs",
+   "baseUrl": "https://uncensoredlabs.dev/v1",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://uncensoredlabs.dev/",
+   "browser": "yes",
+   "limitsText": "Not published (HTTP 429 with Retry-After when limited) · No daily quota published",
+   "discover": "openai",
+   "models": [
+    {
+     "id": "deepseek-v4.1-flash-fast",
+     "name": "DeepSeek V4.1 Flash 1017",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-v4.1-flash-1017-abliterated",
+     "name": "DeepSeek V4.1 Flash 1017 Abliterated",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "deepseek-v4.1-flash-abliterated-fast",
+     "name": "DeepSeek V4.1 Flash 1017 Fast Abliterated",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "glm-5.3-abliterated",
+     "name": "GLM-5.3 Abliterated",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "glm-5.3-flash-abliterated",
+     "name": "GLM-5.3 Flash Abliterated",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 72,
+     "trains": false
+    },
+    {
+     "id": "kimi-k3.1-pro",
+     "name": "Kimi K3.1 Pro",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "kimi-k3.1-pro-abliterated",
+     "name": "Kimi K3.1 Pro Abliterated",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    },
+    {
+     "id": "minimax-m3.1-flash",
+     "name": "MiniMax M3.1 Flash",
+     "context": 1000000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 68,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "vlm-run-gateway",
+   "name": "VLM Run Gateway",
+   "baseUrl": "https://gateway.vlm.run/v1/openai",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "email",
+   "keyUrl": "https://docs.vlm.run/gateway/rate-limits",
+   "browser": "no",
+   "limitsText": "Anonymous: 10/min, 30/hr per IP; with free key: 240/min, 10,000/hr · Anonymous: 100 requests/day per IP",
+   "discover": "none",
+   "models": [
+    {
+     "id": "qwen/qwen3.8-27b",
+     "name": "Qwen3.8 27B",
+     "context": 168000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 66,
+     "trains": false
+    },
+    {
+     "id": "qwen/qwen3.5-0.8b",
+     "name": "Qwen3.5 0.8B",
+     "context": 82000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 60,
+     "trains": false
+    },
+    {
+     "id": "google/diffusiongemma-26b-a4b-it",
+     "name": "DiffusionGemma 26B A4B",
+     "context": 82000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "google/gemma4-26b-a4b-it",
+     "name": "Gemma 4 26B A4B IT",
+     "context": 82000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "volcengine-ark",
+   "name": "Volcengine Ark (ByteDance Doubao)",
+   "baseUrl": "https://ark.cn-beijing.volces.com/api/v3",
+   "auth": "bearer",
+   "tier": "trial",
+   "signup": "phone",
+   "keyUrl": "https://www.volcengine.com/product/ark",
+   "browser": "no",
+   "limitsText": "Up to 500 RPM and 1M TPM for the listed models (not guaranteed)",
+   "discover": "none",
+   "models": [
+    {
+     "id": "doubao-seed-2-1-pro-260915",
+     "name": "Doubao Seed 2.1 Pro",
+     "context": 1024000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "doubao-seed-2-1-turbo-260628",
+     "name": "Doubao Seed 2.1 Turbo",
+     "context": 256000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    },
+    {
+     "id": "doubao-seed-evolving",
+     "name": "Doubao Seed Evolving",
+     "context": 1024000,
+     "tools": "unknown",
+     "vision": false,
+     "rank": 40,
+     "trains": false
+    }
+   ],
+   "verified": "2026-12-10"
+  },
+  {
+   "id": "lmstudio",
+   "name": "LM Studio (on this computer)",
+   "baseUrl": "http://localhost:1234/v1",
+   "auth": "none",
+   "tier": "local",
+   "signup": "none",
+   "keyUrl": "https://lmstudio.ai",
+   "browser": "yes",
+   "discover": "openai",
+   "models": [],
+   "notes": "Unlimited and private. Turn on the local server and CORS in LM Studio."
+  },
+  {
+   "id": "ollama",
+   "name": "Ollama (on this computer)",
+   "baseUrl": "http://localhost:11434/v1",
+   "auth": "none",
+   "tier": "local",
+   "signup": "none",
+   "keyUrl": "https://ollama.com",
+   "browser": "yes",
+   "discover": "ollama",
+   "models": [],
+   "notes": "Unlimited and private. Start it with OLLAMA_ORIGINS set to this site so the page may call it."
+  }
+ ]
+}

@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Token estimates and context budgeting: the Rattle side of web/src/engine/context.ts.
+rattle_library(
+    name = "uc_context",
+    deps = [
+        "@rattle//library/std",
+        "//crates/types:uc_types",
+        "//crates/json:uc_json",
+        "//crates/edit:uc_edit",
+    ],
+    visibility = ["//visibility:public"],
+)

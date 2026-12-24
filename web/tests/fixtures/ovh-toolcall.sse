@@ -1,0 +1,36 @@
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","content":""}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","reasoning":"We"}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","reasoning":" need"}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","reasoning":" to"}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","reasoning":" read"}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","reasoning":" package"}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","reasoning":".json"}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","reasoning":"."}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","tool_calls":[{"index":0,"id":"chatcmpl-tool-b0a7025c4b477db0","type":"function","function":{"name":"read_file","arguments":""}}]}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","tool_calls":[{"index":0,"function":{"arguments":"{\""}}]}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","tool_calls":[{"index":0,"function":{"arguments":"path"}}]}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","tool_calls":[{"index":0,"function":{"arguments":"\":\""}}]}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","tool_calls":[{"index":0,"function":{"arguments":"package"}}]}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","tool_calls":[{"index":0,"function":{"arguments":".json"}}]}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant","tool_calls":[{"index":0,"function":{"arguments":"\"}"}}]}}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[{"index":0,"delta":{"role":"assistant","name":"assistant"},"finish_reason":"tool_calls"}],"created":1798092273,"model":"gpt-oss-20b","object":"chat.completion.chunk"}
+
+data: {"id":"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG","choices":[],"created":1798092273,"model":"gpt-oss-20b","system_fingerprint":"shadow-c3299ba76e7f","object":"chat.completion.chunk","usage":{"prompt_tokens":133,"completion_tokens":56,"total_tokens":189,"prompt_tokens_details":{"cached_tokens":64},"completion_tokens_details":{"reasoning_tokens":31}}}
+
+data: [DONE]
+

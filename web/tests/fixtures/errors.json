@@ -1,0 +1,107 @@
+{
+ "kilo_paid_model_no_key": {
+  "status": 401,
+  "headers": {},
+  "body": "{\"error\":{\"code\":\"PAID_MODEL_AUTH_REQUIRED\",\"message\":\"You need to sign in to use this model.\"},\"error_type\":\"paid_model_auth_required\"}",
+  "expect": "auth"
+ },
+ "kilo_wrong_key": {
+  "status": 401,
+  "headers": {},
+  "body": "{\"error\":{\"message\":\"Invalid token\"}}",
+  "expect": "auth"
+ },
+ "ovh_anonymous_cap": {
+  "status": 429,
+  "headers": {
+   "ratelimit-limit": "1",
+   "ratelimit-remaining": "0",
+   "ratelimit-reset": "669326",
+   "retry-after": "669326"
+  },
+  "body": "{\n  \"message\":\"API rate limit exceeded\",\n  \"request_id\":\"d328974ed826005fef471f69e60d243a\"\n}",
+  "expect": "rate_long"
+ },
+ "ovh_unknown_model": {
+  "status": 404,
+  "headers": {},
+  "body": "{\"error\":{\"code\":\"model_not_found\",\"message\":\"The model `nope-model` does not exist.\",\"param\":null,\"type\":\"invalid_request_error\"}}",
+  "expect": "model_gone"
+ },
+ "groq_wrong_key": {
+  "status": 401,
+  "headers": {},
+  "body": "{\"error\":{\"message\":\"Invalid API Key\",\"type\":\"invalid_request_error\",\"code\":\"invalid_api_key\"}}",
+  "expect": "auth"
+ },
+ "google_no_key": {
+  "status": 400,
+  "headers": {},
+  "body": "[{ \"error\": { \"code\": 400, \"message\": \"Please pass a valid API key.\", \"status\": \"INVALID_ARGUMENT\" } }]",
+  "expect": "auth"
+ },
+ "cors_or_offline": {
+  "network": true,
+  "expect": "network"
+ },
+ "minute_limit": {
+  "status": 429,
+  "headers": {
+   "retry-after": "12"
+  },
+  "body": "{\"error\":{\"message\":\"Rate limit reached for model in organization on requests per minute (RPM): Limit 30, Used 30. Please try again in 12s.\",\"type\":\"requests\",\"code\":\"rate_limit_exceeded\"}}",
+  "expect": "rate_short"
+ },
+ "daily_limit": {
+  "status": 429,
+  "headers": {},
+  "body": "{\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add credits to unlock more free model requests per day\",\"code\":429}}",
+  "expect": "rate_long"
+ },
+ "too_long": {
+  "status": 400,
+  "headers": {},
+  "body": "{\"error\":{\"message\":\"This model's maximum context length is 131072 tokens. However, your messages resulted in 190000 tokens. Please reduce the length of the messages.\",\"type\":\"invalid_request_error\",\"code\":\"context_length_exceeded\"}}",
+  "expect": "context"
+ },
+ "overloaded": {
+  "status": 503,
+  "headers": {},
+  "body": "{\"error\":{\"message\":\"The model is overloaded. Please try again later.\"}}",
+  "expect": "overloaded"
+ },
+ "no_tools": {
+  "status": 400,
+  "headers": {},
+  "body": "{\"error\":{\"message\":\"`tool calling` is not supported with this model\",\"type\":\"invalid_request_error\"}}",
+  "expect": "bad_request"
+ },
+ "kilo_upstream_rate_limit": {
+  "status": 429,
+  "headers": {},
+  "body": "{\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"prime-intellect/intellect-4:free is temporarily rate-limited upstream. Please retry shortly.\",\"provider_name\":\"Upstream\"}}}",
+  "expect": "rate_short",
+  "note": "the gateway itself was fine; the host behind this one model was busy. Only this route should rest."
+ },
+ "kilo_upstream_not_found": {
+  "status": 404,
+  "headers": {},
+  "body": "{\"error\":{\"message\":\"Provider returned error\",\"code\":404,\"metadata\":{\"raw\":\"{\\\"status\\\":404,\\\"title\\\":\\\"Not Found\\\"}\",\"provider_name\":\"Upstream\"}}}",
+  "expect": "model_gone",
+  "note": "a model that is listed as free but whose host answers 404"
+ },
+ "kilo_stealth_unavailable": {
+  "status": 503,
+  "headers": {},
+  "body": "{\"error\":{\"message\":\"The stealth model could not complete the request.\",\"type\":\"service_unavailable_error\"}}",
+  "expect": "overloaded"
+ },
+ "kilo_error_inside_200": {
+  "status": 504,
+  "http": 200,
+  "headers": {},
+  "body": "{\"id\":\"01a2a6c6-9a43-752a-aff3-873a07eada8c\",\"error\":{\"message\":\"error code: 504\\n\",\"code\":504,\"metadata\":{\"error_type\":\"provider_unavailable\"}}}",
+  "expect": "overloaded",
+  "note": "HTTP 200 with no choices and an error object. The client must read error.code and treat it as the status."
+ }
+}

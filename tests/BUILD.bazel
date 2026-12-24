@@ -1,0 +1,24 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+
+# Conformance tests for the engine crates. src/lib.rt names one test file per crate:
+# paths_tests.rt, edit_tests.rt, context_tests.rt, protocol_tests.rt and router_tests.rt.
+rattle_library(
+    name = "conformance",
+    deps = [
+        "@rattle//library/std",
+        "//crates/json:uc_json",
+        "//crates/types:uc_types",
+        "//crates/paths:uc_paths",
+        "//crates/edit:uc_edit",
+        "//crates/context:uc_context",
+        "//crates/protocol:uc_protocol",
+        "//crates/router:uc_router",
+    ],
+)
+
+# bazel test //tests:conformance_test
+rattle_test(
+    name = "conformance_test",
+    size = "small",
+    crate = ":conformance",
+)

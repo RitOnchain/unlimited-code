@@ -1,0 +1,1117 @@
+//! Tests for crates/paths: normalizing, globs, ignore rules, binary checks and the search
+//! inside one file.
+//!
+//! The cases are those of web/tests/vectors/paths.json and search.json and of
+//! web/src/engine/smoke.test.ts, written out by hand, in the same order and under the same
+//! names. The page can also search with a regular expression; the Rattle port cannot, so
+//! the grepTextRegex and isValidRegex cases of search.json have no twin here.
+
+#![dialect(Rust)]
+
+use uc_paths::{
+    DEFAULT_IGNORES, GREP_DEFAULT_MAX, IgnoreMatcher, basename, default_ignores, dirname, extname, glob_match, grep_text, is_binary_path, join_path,
+    looks_binary, normalize_path,
+};
+
+/// `unit`, `times` times over.
+fn rep(unit: &str, times: usize) -> String {
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < times {
+        out.push_str(unit);
+        i += 1;
+    }
+    out
+}
+
+/// The clean path, or "!" and the reason when the path is refused.
+fn norm(input: &str) -> String {
+    match normalize_path(input) {
+        Ok(path) => path,
+        Err(why) => format!("!{}", why),
+    }
+}
+
+/// Does a matcher with these rules, one on each line, leave the path out?
+fn ignored(rules: &str, path: &str, is_dir: bool) -> bool {
+    let list = vec![String::from(rules)];
+    IgnoreMatcher::new(&list).ignores(path, is_dir)
+}
+
+/// Does the default ignore list leave the path out?
+fn ignored_by_default(path: &str, is_dir: bool) -> bool {
+    let list = default_ignores();
+    IgnoreMatcher::new(&list).ignores(path, is_dir)
+}
+
+/// `length` bytes of value `fill`.
+fn bytes_of(length: usize, fill: u8) -> Vec<u8> {
+    let mut bytes: Vec<u8> = Vec::with_capacity(length);
+    let mut i: usize = 0;
+    while i < length {
+        bytes.push(fill);
+        i += 1;
+    }
+    bytes
+}
+
+/// The hits of a search as text: "line:text" and a newline for each hit.
+fn grep(text: &str, query: &str, case_sensitive: bool, max: usize) -> String {
+    let hits = grep_text(text, query, case_sensitive, max);
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < hits.len() {
+        out.push_str(&format!("{}:{}\n", hits[i].line, hits[i].text));
+        i += 1;
+    }
+    out
+}
+
+// ---------- smoke.test.ts ----------
+
+#[test]
+fn smoke_paths_and_search() {
+    assert!(norm("/src/../a\\b/./c.ts") == "a/b/c.ts");
+    assert!(norm("../x") == "!the path leaves the project");
+    assert!(norm("a/../../b") == "!the path leaves the project");
+    assert!(norm("C:\\x") == "!use a path inside the project, not a drive path");
+    assert!(norm("a\u{0}b") == "!the path has a control character in it");
+    assert!(glob_match("*.ts", "src/a/b.ts"));
+    assert!(glob_match("src/**/*.ts", "src/b.ts"));
+    assert!(glob_match("src/**/*.ts", "src/x/y/b.ts"));
+    assert!(!glob_match("src/*.ts", "src/x/b.ts"));
+    assert!(glob_match("**/*.{js,ts}", "a/b.js"));
+    assert!(glob_match("a/[!b]?.md", "a/cd.md"));
+    let mut rules = default_ignores();
+    rules.push(String::from("*.log\n!keep.log\n/secret.txt\ndocs/tmp/\n"));
+    let ig = IgnoreMatcher::new(&rules);
+    assert!(ig.ignores("node_modules/x/y.js", false));
+    assert!(ig.ignores("a/b.log", false));
+    assert!(!ig.ignores("a/keep.log", false));
+    assert!(ig.ignores("secret.txt", false));
+    assert!(!ig.ignores("a/secret.txt", false));
+    assert!(ig.ignores("docs/tmp/x.md", false));
+    assert!(!ig.ignores("src/app.ts", false));
+    assert!(grep("a\nFoo bar\nfoo", "foo", false, GREP_DEFAULT_MAX) == "2:Foo bar\n3:foo\n");
+    // the page takes "^fo+$" as a regular expression; here it is plain text, so only a line that holds those very characters is a hit
+    assert!(grep("a\nFoo bar\nfoo", "^fo+$", true, GREP_DEFAULT_MAX) == "");
+    assert!(grep("a\nfoo\nsee ^fo+$ here", "^fo+$", true, GREP_DEFAULT_MAX) == "3:see ^fo+$ here\n");
+}
+
+// ---------- paths.json ----------
+
+#[test]
+fn normalizes_paths_1() {
+    // normalize root: ""
+    assert!(norm("") == "");
+    // normalize root: "."
+    assert!(norm(".") == "");
+    // normalize root: "./"
+    assert!(norm("./") == "");
+    // normalize root: "/"
+    assert!(norm("/") == "");
+    // normalize root: "///"
+    assert!(norm("///") == "");
+    // normalize root: "\\"
+    assert!(norm("\\") == "");
+    // normalize root: "./."
+    assert!(norm("./.") == "");
+    // normalize plain: "src/a.ts"
+    assert!(norm("src/a.ts") == "src/a.ts");
+    // normalize plain: "a"
+    assert!(norm("a") == "a");
+    // normalize plain: "README.md"
+    assert!(norm("README.md") == "README.md");
+    // normalize leading slash means the project root: "/src/a.ts"
+    assert!(norm("/src/a.ts") == "src/a.ts");
+    // normalize leading slashes: "//src/a.ts"
+    assert!(norm("//src/a.ts") == "src/a.ts");
+}
+
+#[test]
+fn normalizes_paths_2() {
+    // normalize leading ./: "./src/a.ts"
+    assert!(norm("./src/a.ts") == "src/a.ts");
+    // normalize leading ./ twice: "././src/a.ts"
+    assert!(norm("././src/a.ts") == "src/a.ts");
+    // normalize leading /./: "/./src/a.ts"
+    assert!(norm("/./src/a.ts") == "src/a.ts");
+    // normalize empty segments: "src//lib///a.ts"
+    assert!(norm("src//lib///a.ts") == "src/lib/a.ts");
+    // normalize trailing slash: "src/"
+    assert!(norm("src/") == "src");
+    // normalize dot segment: "src/./a.ts"
+    assert!(norm("src/./a.ts") == "src/a.ts");
+    // normalize trailing dot segment: "src/."
+    assert!(norm("src/.") == "src");
+    // normalize .. inside: "src/../a.ts"
+    assert!(norm("src/../a.ts") == "a.ts");
+    // normalize .. twice: "a/b/../../c"
+    assert!(norm("a/b/../../c") == "c");
+    // normalize .. back to the root: "a/.."
+    assert!(norm("a/..") == "");
+    // normalize .. at the end: "a/b/.."
+    assert!(norm("a/b/..") == "a");
+    // normalize .. and . mixed: "a/b/../c/./d/.."
+    assert!(norm("a/b/../c/./d/..") == "a/c");
+}
+
+#[test]
+fn normalizes_paths_3() {
+    // normalize .. after a leading slash: "/a/../b"
+    assert!(norm("/a/../b") == "b");
+    // normalize backslashes: "src\\lib\\a.ts"
+    assert!(norm("src\\lib\\a.ts") == "src/lib/a.ts");
+    // normalize leading backslash: "\\src\\a.ts"
+    assert!(norm("\\src\\a.ts") == "src/a.ts");
+    // normalize .\: ".\\a.ts"
+    assert!(norm(".\\a.ts") == "a.ts");
+    // normalize mixed slashes: "src\\lib/a.ts"
+    assert!(norm("src\\lib/a.ts") == "src/lib/a.ts");
+    // normalize backslash ..: "a\\b\\..\\c"
+    assert!(norm("a\\b\\..\\c") == "a/c");
+    // normalize everything at once: "/src/../a\\b/./c.ts"
+    assert!(norm("/src/../a\\b/./c.ts") == "a/b/c.ts");
+    // normalize dot file: ".gitignore"
+    assert!(norm(".gitignore") == ".gitignore");
+    // normalize dot folder: ".github/workflows/ci.yml"
+    assert!(norm(".github/workflows/ci.yml") == ".github/workflows/ci.yml");
+    // normalize name starting with two dots: "..hidden"
+    assert!(norm("..hidden") == "..hidden");
+    // normalize three dots is not a name: "a/.../b"
+    assert!(norm("a/.../b") == "!a file or folder name cannot be only dots and spaces");
+    // normalize name ending in dots: "a../b"
+    assert!(norm("a../b") == "a../b");
+}
+
+#[test]
+fn normalizes_paths_4() {
+    // normalize spaces inside: "my docs/a b.txt"
+    assert!(norm("my docs/a b.txt") == "my docs/a b.txt");
+    // normalize Unicode: "\u{30bd}\u{30fc}\u{30b9}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.ts"
+    assert!(norm("\u{30bd}\u{30fc}\u{30b9}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.ts") == "\u{30bd}\u{30fc}\u{30b9}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.ts");
+    // normalize emoji: "notes/\u{1f680}.md"
+    assert!(norm("notes/\u{1f680}.md") == "notes/\u{1f680}.md");
+    // normalize blanks around the path are part of the names: "  src/a.ts "
+    assert!(norm("  src/a.ts ") == "  src/a.ts ");
+    // normalize a name that is one space is refused: " "
+    assert!(norm(" ") == "!a file or folder name cannot be only dots and spaces");
+    // normalize a space before a drive-like name: " C:/x"
+    assert!(norm(" C:/x") == " C:/x");
+    // normalize encoded dots stay literal: "%2e%2e/secret"
+    assert!(norm("%2e%2e/secret") == "%2e%2e/secret");
+    // normalize encoded slash stays literal: "..%2fsecret"
+    assert!(norm("..%2fsecret") == "..%2fsecret");
+    // normalize fully encoded stays literal: "%2e%2e%2f%2e%2e%2fetc"
+    assert!(norm("%2e%2e%2f%2e%2e%2fetc") == "%2e%2e%2f%2e%2e%2fetc");
+    // normalize encoded segment inside: "a/%2e%2e/b"
+    assert!(norm("a/%2e%2e/b") == "a/%2e%2e/b");
+    // normalize encoded NUL stays literal: "a%00b"
+    assert!(norm("a%00b") == "a%00b");
+    // normalize semicolon trick stays literal: "..;/x"
+    assert!(norm("..;/x") == "..;/x");
+}
+
+#[test]
+fn normalizes_paths_5() {
+    // normalize fullwidth dots are a name: "\u{ff0e}\u{ff0e}/x"
+    assert!(norm("\u{ff0e}\u{ff0e}/x") == "\u{ff0e}\u{ff0e}/x");
+    // normalize four dots is not a name: "....//etc"
+    assert!(norm("....//etc") == "!a file or folder name cannot be only dots and spaces");
+    // normalize tilde inside: "a/~/b"
+    assert!(norm("a/~/b") == "a/~/b");
+    // normalize tilde after ./ is still a home folder path: "./~x"
+    assert!(norm("./~x") == "!use a path inside the project, not a home folder path");
+    // normalize tilde at the end: "backup~"
+    assert!(norm("backup~") == "backup~");
+    // normalize one letter is not a drive: "C"
+    assert!(norm("C") == "C");
+    // normalize two letters and a colon: "ab:cd"
+    assert!(norm("ab:cd") == "ab:cd");
+    // normalize a digit and a colon: "1:x"
+    assert!(norm("1:x") == "1:x");
+    // normalize a colon later in the name: "src/a:b"
+    assert!(norm("src/a:b") == "src/a:b");
+    // normalize a drive path after a slash is still a drive path: "/C:/x"
+    assert!(norm("/C:/x") == "!use a path inside the project, not a drive path");
+    // normalize leaves: ".."
+    assert!(norm("..") == "!the path leaves the project");
+    // normalize leaves: "../x"
+    assert!(norm("../x") == "!the path leaves the project");
+}
+
+#[test]
+fn normalizes_paths_6() {
+    // normalize leaves: "../../etc/passwd"
+    assert!(norm("../../etc/passwd") == "!the path leaves the project");
+    // normalize leaves: "a/../.."
+    assert!(norm("a/../..") == "!the path leaves the project");
+    // normalize leaves: "a/../../b"
+    assert!(norm("a/../../b") == "!the path leaves the project");
+    // normalize leaves: "foo/../../bar"
+    assert!(norm("foo/../../bar") == "!the path leaves the project");
+    // normalize leaves: "/.."
+    assert!(norm("/..") == "!the path leaves the project");
+    // normalize leaves: "/../etc/passwd"
+    assert!(norm("/../etc/passwd") == "!the path leaves the project");
+    // normalize leaves: "./.."
+    assert!(norm("./..") == "!the path leaves the project");
+    // normalize leaves: "./../x"
+    assert!(norm("./../x") == "!the path leaves the project");
+    // normalize leaves: "/a/b/../../../c"
+    assert!(norm("/a/b/../../../c") == "!the path leaves the project");
+    // normalize leaves: "..\\x"
+    assert!(norm("..\\x") == "!the path leaves the project");
+    // normalize leaves: "a\\..\\..\\b"
+    assert!(norm("a\\..\\..\\b") == "!the path leaves the project");
+    // normalize leaves: "..\\..\\windows\\system32"
+    assert!(norm("..\\..\\windows\\system32") == "!the path leaves the project");
+}
+
+#[test]
+fn normalizes_paths_7() {
+    // normalize leaves: "\\..\\x"
+    assert!(norm("\\..\\x") == "!the path leaves the project");
+    // normalize leaves: "a/b/../../.."
+    assert!(norm("a/b/../../..") == "!the path leaves the project");
+    // normalize leaves: "..//x"
+    assert!(norm("..//x") == "!the path leaves the project");
+    // normalize control: "a\u0000b"
+    assert!(norm("a\u{0}b") == "!the path has a control character in it");
+    // normalize control: "\u0000"
+    assert!(norm("\u{0}") == "!the path has a control character in it");
+    // normalize control: "a\nb"
+    assert!(norm("a\nb") == "!the path has a control character in it");
+    // normalize control: "a\tb"
+    assert!(norm("a\tb") == "!the path has a control character in it");
+    // normalize control: "a\rb"
+    assert!(norm("a\rb") == "!the path has a control character in it");
+    // normalize control: "a\u001fb"
+    assert!(norm("a\u{1f}b") == "!the path has a control character in it");
+    // normalize control: "a\u{7f}b"
+    assert!(norm("a\u{7f}b") == "!the path has a control character in it");
+    // normalize control: "hello.txt\u0000.png"
+    assert!(norm("hello.txt\u{0}.png") == "!the path has a control character in it");
+    // normalize control comes before the other checks: "../a\u0000"
+    assert!(norm("../a\u{0}") == "!the path has a control character in it");
+}
+
+#[test]
+fn normalizes_paths_8() {
+    // normalize control: a line break at the end: "a.ts\n"
+    assert!(norm("a.ts\n") == "!the path has a control character in it");
+    // normalize control: a tab at the start: "\ta.ts"
+    assert!(norm("\ta.ts") == "!the path has a control character in it");
+    // normalize control: CRLF at the end: "src/a.ts\r\n"
+    assert!(norm("src/a.ts\r\n") == "!the path has a control character in it");
+    // normalize drive: "C:"
+    assert!(norm("C:") == "!use a path inside the project, not a drive path");
+    // normalize drive: "C:\\Users\\x"
+    assert!(norm("C:\\Users\\x") == "!use a path inside the project, not a drive path");
+    // normalize drive: "c:/x"
+    assert!(norm("c:/x") == "!use a path inside the project, not a drive path");
+    // normalize drive: "z:x"
+    assert!(norm("z:x") == "!use a path inside the project, not a drive path");
+    // normalize drive: "D:../x"
+    assert!(norm("D:../x") == "!use a path inside the project, not a drive path");
+    // normalize home: "~"
+    assert!(norm("~") == "!use a path inside the project, not a home folder path");
+    // normalize home: "~/x"
+    assert!(norm("~/x") == "!use a path inside the project, not a home folder path");
+    // normalize home: "~root/x"
+    assert!(norm("~root/x") == "!use a path inside the project, not a home folder path");
+    // normalize home: "~/.ssh/id_rsa"
+    assert!(norm("~/.ssh/id_rsa") == "!use a path inside the project, not a home folder path");
+}
+
+#[test]
+fn normalizes_paths_9() {
+    // normalize home: "~\\x"
+    assert!(norm("~\\x") == "!use a path inside the project, not a home folder path");
+    // two dots and a blank is refused: ".. /x"
+    assert!(norm(".. /x") == "!a file or folder name cannot be only dots and spaces");
+    // normalizing twice gives the same: "a/../~x"
+    assert!(norm("a/../~x") == "!use a path inside the project, not a home folder path");
+    // a dotfile is a name: ".env"
+    assert!(norm(".env") == ".env");
+    // dots inside a name are fine: "a..b/c.d."
+    assert!(norm("a..b/c.d.") == "a..b/c.d.");
+}
+
+#[test]
+fn joins_and_splits_paths() {
+    // joinPath("", "a")
+    assert!(join_path("", "a") == "a");
+    // joinPath("a", "")
+    assert!(join_path("a", "") == "a");
+    // joinPath("", "")
+    assert!(join_path("", "") == "");
+    // joinPath("src", "a.ts")
+    assert!(join_path("src", "a.ts") == "src/a.ts");
+    // joinPath("a/b", "c/d")
+    assert!(join_path("a/b", "c/d") == "a/b/c/d");
+    // dirname("src/lib/a.ts")
+    assert!(dirname("src/lib/a.ts") == "src/lib");
+    // dirname("a.ts")
+    assert!(dirname("a.ts") == "");
+    // dirname("")
+    assert!(dirname("") == "");
+    // dirname("src")
+    assert!(dirname("src") == "");
+    // dirname("a/b")
+    assert!(dirname("a/b") == "a");
+    // basename("src/lib/a.ts")
+    assert!(basename("src/lib/a.ts") == "a.ts");
+    // basename("a.ts")
+    assert!(basename("a.ts") == "a.ts");
+    // basename("")
+    assert!(basename("") == "");
+    // basename("a/b")
+    assert!(basename("a/b") == "b");
+    // basename("\u{30bd}\u{30fc}\u{30b9}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.ts")
+    assert!(basename("\u{30bd}\u{30fc}\u{30b9}/\u{30d5}\u{30a1}\u{30a4}\u{30eb}.ts") == "\u{30d5}\u{30a1}\u{30a4}\u{30eb}.ts");
+}
+
+#[test]
+fn finds_the_extension() {
+    // extname("a.ts")
+    assert!(extname("a.ts") == ".ts");
+    // extname("A.TS")
+    assert!(extname("A.TS") == ".ts");
+    // extname("src/x.test.tsx")
+    assert!(extname("src/x.test.tsx") == ".tsx");
+    // extname("Makefile")
+    assert!(extname("Makefile") == "");
+    // extname(".gitignore")
+    assert!(extname(".gitignore") == "");
+    // extname("a.tar.gz")
+    assert!(extname("a.tar.gz") == ".gz");
+    // extname("dir.d/file")
+    assert!(extname("dir.d/file") == "");
+    // extname("a.")
+    assert!(extname("a.") == ".");
+    // extname("src/.env.local")
+    assert!(extname("src/.env.local") == ".local");
+    // extname("IMAGE.JPEG")
+    assert!(extname("IMAGE.JPEG") == ".jpeg");
+    // extname("")
+    assert!(extname("") == "");
+    // extname("a.b/c.D")
+    assert!(extname("a.b/c.D") == ".d");
+}
+
+#[test]
+fn matches_globs_1() {
+    // glob "*.ts" matches "a.ts"
+    assert!(glob_match("*.ts", "a.ts"));
+    // glob "*.ts" matches "src/a.ts"
+    assert!(glob_match("*.ts", "src/a.ts"));
+    // glob "*.ts" does not match "a.tsx"
+    assert!(!glob_match("*.ts", "a.tsx"));
+    // glob "*.ts" does not match "ts"
+    assert!(!glob_match("*.ts", "ts"));
+    // glob "*" matches "anything"
+    assert!(glob_match("*", "anything"));
+    // glob "*" matches "a/b"
+    assert!(glob_match("*", "a/b"));
+    // glob "a*c" matches "abc"
+    assert!(glob_match("a*c", "abc"));
+    // glob "a*c" matches "ac"
+    assert!(glob_match("a*c", "ac"));
+    // glob "a*c" does not match "abd"
+    assert!(!glob_match("a*c", "abd"));
+    // glob "a*b*c" matches "aXbYc"
+    assert!(glob_match("a*b*c", "aXbYc"));
+    // glob "a*b*c" does not match "acb"
+    assert!(!glob_match("a*b*c", "acb"));
+    // glob "src/*.ts" matches "src/a.ts"
+    assert!(glob_match("src/*.ts", "src/a.ts"));
+}
+
+#[test]
+fn matches_globs_2() {
+    // glob "src/*.ts" does not match "src/lib/a.ts"
+    assert!(!glob_match("src/*.ts", "src/lib/a.ts"));
+    // glob "src/*" does not match "src/a/b"
+    assert!(!glob_match("src/*", "src/a/b"));
+    // glob "src/*" matches "src/"
+    assert!(glob_match("src/*", "src/"));
+    // glob "*/a.ts" matches "src/a.ts"
+    assert!(glob_match("*/a.ts", "src/a.ts"));
+    // glob "*/a.ts" does not match "a.ts"
+    assert!(!glob_match("*/a.ts", "a.ts"));
+    // glob "*/*/a.ts" matches "x/y/a.ts"
+    assert!(glob_match("*/*/a.ts", "x/y/a.ts"));
+    // glob "*/*/a.ts" does not match "x/a.ts"
+    assert!(!glob_match("*/*/a.ts", "x/a.ts"));
+    // glob "**/*.ts" matches "a.ts"
+    assert!(glob_match("**/*.ts", "a.ts"));
+    // glob "**/*.ts" matches "src/a.ts"
+    assert!(glob_match("**/*.ts", "src/a.ts"));
+    // glob "**/*.ts" matches "src/lib/deep/a.ts"
+    assert!(glob_match("**/*.ts", "src/lib/deep/a.ts"));
+    // glob "**/*.ts" does not match "a.js"
+    assert!(!glob_match("**/*.ts", "a.js"));
+    // glob "src/**" matches "src/a.ts"
+    assert!(glob_match("src/**", "src/a.ts"));
+}
+
+#[test]
+fn matches_globs_3() {
+    // glob "src/**" matches "src/a/b/c"
+    assert!(glob_match("src/**", "src/a/b/c"));
+    // glob "src/**" does not match "src"
+    assert!(!glob_match("src/**", "src"));
+    // glob "src/**" does not match "lib/src/a"
+    assert!(!glob_match("src/**", "lib/src/a"));
+    // glob "src/**/*.ts" matches "src/a.ts"
+    assert!(glob_match("src/**/*.ts", "src/a.ts"));
+    // glob "src/**/*.ts" matches "src/x/y/a.ts"
+    assert!(glob_match("src/**/*.ts", "src/x/y/a.ts"));
+    // glob "src/**/*.ts" does not match "lib/a.ts"
+    assert!(!glob_match("src/**/*.ts", "lib/a.ts"));
+    // glob "a/**/b" matches "a/b"
+    assert!(glob_match("a/**/b", "a/b"));
+    // glob "a/**/b" matches "a/x/b"
+    assert!(glob_match("a/**/b", "a/x/b"));
+    // glob "a/**/b" matches "a/x/y/b"
+    assert!(glob_match("a/**/b", "a/x/y/b"));
+    // glob "a/**/b" does not match "ab"
+    assert!(!glob_match("a/**/b", "ab"));
+    // glob "a/**/b" does not match "a/xb"
+    assert!(!glob_match("a/**/b", "a/xb"));
+    // glob "a/**/b" does not match "a/b/c"
+    assert!(!glob_match("a/**/b", "a/b/c"));
+}
+
+#[test]
+fn matches_globs_4() {
+    // glob "**" matches "a/b/c"
+    assert!(glob_match("**", "a/b/c"));
+    // glob "**/node_modules/**" matches "x/node_modules/y/z.js"
+    assert!(glob_match("**/node_modules/**", "x/node_modules/y/z.js"));
+    // glob "**/node_modules/**" matches "node_modules/y"
+    assert!(glob_match("**/node_modules/**", "node_modules/y"));
+    // glob "**/node_modules/**" does not match "node_modules"
+    assert!(!glob_match("**/node_modules/**", "node_modules"));
+    // glob "**/a" does not match "b/xa"
+    assert!(!glob_match("**/a", "b/xa"));
+    // glob "**/a" matches "x/y/a"
+    assert!(glob_match("**/a", "x/y/a"));
+    // glob "a**b" does not match "a/x/b"
+    assert!(!glob_match("a**b", "a/x/b"));
+    // glob "x/a**b" matches "x/a/y/b"
+    assert!(glob_match("x/a**b", "x/a/y/b"));
+    // glob "a**b" matches "aXYb"
+    assert!(glob_match("a**b", "aXYb"));
+    // glob "**/*.test.*" matches "src/x/y.test.ts"
+    assert!(glob_match("**/*.test.*", "src/x/y.test.ts"));
+    // glob "?.ts" matches "a.ts"
+    assert!(glob_match("?.ts", "a.ts"));
+    // glob "?.ts" does not match "ab.ts"
+    assert!(!glob_match("?.ts", "ab.ts"));
+}
+
+#[test]
+fn matches_globs_5() {
+    // glob "?.ts" does not match ".ts"
+    assert!(!glob_match("?.ts", ".ts"));
+    // glob "???" matches "abc"
+    assert!(glob_match("???", "abc"));
+    // glob "???" does not match "ab"
+    assert!(!glob_match("???", "ab"));
+    // glob "src/?.ts" matches "src/a.ts"
+    assert!(glob_match("src/?.ts", "src/a.ts"));
+    // glob "src/a?b" does not match "src/a/b"
+    assert!(!glob_match("src/a?b", "src/a/b"));
+    // glob "a?c" matches "x/abc"
+    assert!(glob_match("a?c", "x/abc"));
+    // glob "[abc].ts" matches "a.ts"
+    assert!(glob_match("[abc].ts", "a.ts"));
+    // glob "[abc].ts" does not match "d.ts"
+    assert!(!glob_match("[abc].ts", "d.ts"));
+    // glob "[a-c].ts" matches "b.ts"
+    assert!(glob_match("[a-c].ts", "b.ts"));
+    // glob "[a-c].ts" does not match "d.ts"
+    assert!(!glob_match("[a-c].ts", "d.ts"));
+    // glob "[!a].ts" matches "b.ts"
+    assert!(glob_match("[!a].ts", "b.ts"));
+    // glob "[!a].ts" does not match "a.ts"
+    assert!(!glob_match("[!a].ts", "a.ts"));
+}
+
+#[test]
+fn matches_globs_6() {
+    // glob "[^a].ts" matches "b.ts"
+    assert!(glob_match("[^a].ts", "b.ts"));
+    // glob "[^a].ts" does not match "a.ts"
+    assert!(!glob_match("[^a].ts", "a.ts"));
+    // glob "file[0-9].txt" matches "file7.txt"
+    assert!(glob_match("file[0-9].txt", "file7.txt"));
+    // glob "file[0-9].txt" does not match "fileA.txt"
+    assert!(!glob_match("file[0-9].txt", "fileA.txt"));
+    // glob "[a-zA-Z_]*" matches "_x"
+    assert!(glob_match("[a-zA-Z_]*", "_x"));
+    // glob "[a-zA-Z_]*" does not match "9x"
+    assert!(!glob_match("[a-zA-Z_]*", "9x"));
+    // glob "[" matches "["
+    assert!(glob_match("[", "["));
+    // glob "a[bc" matches "a[bc"
+    assert!(glob_match("a[bc", "a[bc"));
+    // glob "[]]" matches "]"
+    assert!(glob_match("[]]", "]"));
+    // glob "[a-]" matches "-"
+    assert!(glob_match("[a-]", "-"));
+    // glob "[a-]" matches "a"
+    assert!(glob_match("[a-]", "a"));
+    // glob "[a-]" does not match "b"
+    assert!(!glob_match("[a-]", "b"));
+}
+
+#[test]
+fn matches_globs_7() {
+    // glob "src[/]a" does not match "src/a"
+    assert!(!glob_match("src[/]a", "src/a"));
+    // glob "[!x]" does not match "/"
+    assert!(!glob_match("[!x]", "/"));
+    // glob "**/*.{js,ts}" matches "a/b.js"
+    assert!(glob_match("**/*.{js,ts}", "a/b.js"));
+    // glob "a/[!b]?.md" matches "a/cd.md"
+    assert!(glob_match("a/[!b]?.md", "a/cd.md"));
+    // glob "a/[!b]?.md" does not match "a/bd.md"
+    assert!(!glob_match("a/[!b]?.md", "a/bd.md"));
+    // glob "*.{ts,tsx}" matches "a.tsx"
+    assert!(glob_match("*.{ts,tsx}", "a.tsx"));
+    // glob "*.{ts,tsx}" matches "a.ts"
+    assert!(glob_match("*.{ts,tsx}", "a.ts"));
+    // glob "*.{ts,tsx}" does not match "a.js"
+    assert!(!glob_match("*.{ts,tsx}", "a.js"));
+    // glob "{src,lib}/*.ts" matches "lib/a.ts"
+    assert!(glob_match("{src,lib}/*.ts", "lib/a.ts"));
+    // glob "{src,lib}/*.ts" does not match "test/a.ts"
+    assert!(!glob_match("{src,lib}/*.ts", "test/a.ts"));
+    // glob "{a,b}{1,2}" matches "b2"
+    assert!(glob_match("{a,b}{1,2}", "b2"));
+    // glob "{a,b}{1,2}" does not match "c1"
+    assert!(!glob_match("{a,b}{1,2}", "c1"));
+}
+
+#[test]
+fn matches_globs_8() {
+    // glob "a{,x}" matches "a"
+    assert!(glob_match("a{,x}", "a"));
+    // glob "a{,x}" matches "ax"
+    assert!(glob_match("a{,x}", "ax"));
+    // glob "a{,x}" does not match "ay"
+    assert!(!glob_match("a{,x}", "ay"));
+    // glob "{a}" matches "a"
+    assert!(glob_match("{a}", "a"));
+    // glob "{a" matches "{a"
+    assert!(glob_match("{a", "{a"));
+    // glob "{src/*.ts,*.md}" matches "docs/readme.md"
+    assert!(glob_match("{src/*.ts,*.md}", "docs/readme.md"));
+    // glob "{src/*.ts,*.md}" matches "src/a.ts"
+    assert!(glob_match("{src/*.ts,*.md}", "src/a.ts"));
+    // glob "{src/*.ts,*.md}" does not match "lib/a.ts"
+    assert!(!glob_match("{src/*.ts,*.md}", "lib/a.ts"));
+    // glob "*.TS" does not match "a.ts"
+    assert!(!glob_match("*.TS", "a.ts"));
+    // glob "README*" does not match "readme.md"
+    assert!(!glob_match("README*", "readme.md"));
+    // glob "README*" matches "README.md"
+    assert!(glob_match("README*", "README.md"));
+    // glob "src/a.ts" matches "src/a.ts"
+    assert!(glob_match("src/a.ts", "src/a.ts"));
+}
+
+#[test]
+fn matches_globs_9() {
+    // glob "a.ts" matches "src/a.ts"
+    assert!(glob_match("a.ts", "src/a.ts"));
+    // glob "src/a.ts" does not match "src/a.tsx"
+    assert!(!glob_match("src/a.ts", "src/a.tsx"));
+    // glob "src/a.ts" does not match "x/src/a.ts"
+    assert!(!glob_match("src/a.ts", "x/src/a.ts"));
+    // glob "" matches ""
+    assert!(glob_match("", ""));
+    // glob "" does not match "a"
+    assert!(!glob_match("", "a"));
+    // glob "./src/*.ts" matches "src/a.ts"
+    assert!(glob_match("./src/*.ts", "src/a.ts"));
+    // glob "/src/*.ts" matches "src/a.ts"
+    assert!(glob_match("/src/*.ts", "src/a.ts"));
+    // glob "src\\*.ts" matches "src/a.ts"
+    assert!(glob_match("src\\*.ts", "src/a.ts"));
+    // glob "*" matches ".env"
+    assert!(glob_match("*", ".env"));
+    // glob ".*" matches ".gitignore"
+    assert!(glob_match(".*", ".gitignore"));
+    // glob "*.env" matches ".env"
+    assert!(glob_match("*.env", ".env"));
+    // glob "*.md" matches "\u{30c9}\u{30ad}\u{30e5}\u{30e1}\u{30f3}\u{30c8}/\u{8aad}\u{3080}.md"
+    assert!(glob_match("*.md", "\u{30c9}\u{30ad}\u{30e5}\u{30e1}\u{30f3}\u{30c8}/\u{8aad}\u{3080}.md"));
+}
+
+#[test]
+fn matches_globs_10() {
+    // glob "\u{8aad}?.md" matches "\u{8aad}\u{3080}.md"
+    assert!(glob_match("\u{8aad}?.md", "\u{8aad}\u{3080}.md"));
+    // glob "[\u{3042}-\u{3093}]*" matches "\u{3080}\u{3089}"
+    assert!(glob_match("[\u{3042}-\u{3093}]*", "\u{3080}\u{3089}"));
+    // glob "*/\u{8aad}\u{3080}.md" matches "\u{30c9}\u{30ad}\u{30e5}\u{30e1}\u{30f3}\u{30c8}/\u{8aad}\u{3080}.md"
+    assert!(glob_match("*/\u{8aad}\u{3080}.md", "\u{30c9}\u{30ad}\u{30e5}\u{30e1}\u{30f3}\u{30c8}/\u{8aad}\u{3080}.md"));
+}
+
+#[test]
+fn follows_ignore_rules_1() {
+    // ignore *.log: file "a.log" is ignored
+    assert!(ignored("*.log", "a.log", false));
+    // ignore *.log: file "logs/a.log" is ignored
+    assert!(ignored("*.log", "logs/a.log", false));
+    // ignore *.log: file "a.txt" is kept
+    assert!(!ignored("*.log", "a.txt", false));
+    // ignore *.log: file "a.log.txt" is kept
+    assert!(!ignored("*.log", "a.log.txt", false));
+    // ignore comments and blank lines: file "x.tmp" is ignored
+    assert!(ignored("# comment\n\n   \n*.tmp", "x.tmp", false));
+    // ignore comments and blank lines: file "# comment" is kept
+    assert!(!ignored("# comment\n\n   \n*.tmp", "# comment", false));
+    // ignore comments and blank lines: file "comment" is kept
+    assert!(!ignored("# comment\n\n   \n*.tmp", "comment", false));
+    // ignore negation: file "keep.log" is kept
+    assert!(!ignored("*.log\n!keep.log", "keep.log", false));
+    // ignore negation: file "other.log" is ignored
+    assert!(ignored("*.log\n!keep.log", "other.log", false));
+    // ignore negation: file "dir/keep.log" is kept
+    assert!(!ignored("*.log\n!keep.log", "dir/keep.log", false));
+    // ignore the last matching rule wins: file "keep.log" is ignored
+    assert!(ignored("!keep.log\n*.log", "keep.log", false));
+    // ignore negate, ignore, negate again: file "a.log" is kept
+    assert!(!ignored("*.log\n!a.log\na.log\n!a.log", "a.log", false));
+    // ignore negate, ignore, negate again: file "b.log" is ignored
+    assert!(ignored("*.log\n!a.log\na.log\n!a.log", "b.log", false));
+}
+
+#[test]
+fn follows_ignore_rules_2() {
+    // ignore trailing slash is for folders only: folder "build" is ignored
+    assert!(ignored("build/", "build", true));
+    // ignore trailing slash is for folders only: file "build" is kept
+    assert!(!ignored("build/", "build", false));
+    // ignore trailing slash is for folders only: file "build/out.js" is ignored
+    assert!(ignored("build/", "build/out.js", false));
+    // ignore trailing slash is for folders only: folder "src/build" is ignored
+    assert!(ignored("build/", "src/build", true));
+    // ignore trailing slash is for folders only: file "src/build/x/y.js" is ignored
+    assert!(ignored("build/", "src/build/x/y.js", false));
+    // ignore trailing slash is for folders only: folder "rebuild" is kept
+    assert!(!ignored("build/", "rebuild", true));
+    // ignore a leading slash anchors to the root: folder "dist" is ignored
+    assert!(ignored("/dist", "dist", true));
+    // ignore a leading slash anchors to the root: file "dist" is ignored
+    assert!(ignored("/dist", "dist", false));
+    // ignore a leading slash anchors to the root: folder "src/dist" is kept
+    assert!(!ignored("/dist", "src/dist", true));
+    // ignore a leading slash anchors to the root: file "dist/a.js" is ignored
+    assert!(ignored("/dist", "dist/a.js", false));
+    // ignore an inner slash anchors to the root: folder "docs/internal" is ignored
+    assert!(ignored("docs/internal", "docs/internal", true));
+    // ignore an inner slash anchors to the root: folder "x/docs/internal" is kept
+    assert!(!ignored("docs/internal", "x/docs/internal", true));
+    // ignore an inner slash anchors to the root: file "docs/internal/a.md" is ignored
+    assert!(ignored("docs/internal", "docs/internal/a.md", false));
+}
+
+#[test]
+fn follows_ignore_rules_3() {
+    // ignore an inner slash anchors to the root: file "docs/public/a.md" is kept
+    assert!(!ignored("docs/internal", "docs/public/a.md", false));
+    // ignore no slash matches at any depth: folder "node_modules" is ignored
+    assert!(ignored("node_modules", "node_modules", true));
+    // ignore no slash matches at any depth: folder "a/b/node_modules" is ignored
+    assert!(ignored("node_modules", "a/b/node_modules", true));
+    // ignore no slash matches at any depth: file "a/node_modules/x/y.js" is ignored
+    assert!(ignored("node_modules", "a/node_modules/x/y.js", false));
+    // ignore no slash matches at any depth: file "node_modules.txt" is kept
+    assert!(!ignored("node_modules", "node_modules.txt", false));
+    // ignore an anchored glob: file "README.md" is ignored
+    assert!(ignored("/*.md", "README.md", false));
+    // ignore an anchored glob: file "docs/README.md" is kept
+    assert!(!ignored("/*.md", "docs/README.md", false));
+    // ignore a glob with a folder: file "src/a.js" is ignored
+    assert!(ignored("src/*.js", "src/a.js", false));
+    // ignore a glob with a folder: file "src/lib/a.js" is kept
+    assert!(!ignored("src/*.js", "src/lib/a.js", false));
+    // ignore a glob with a folder: file "x/src/a.js" is kept
+    assert!(!ignored("src/*.js", "x/src/a.js", false));
+    // ignore **/name: folder "temp" is ignored
+    assert!(ignored("**/temp", "temp", true));
+    // ignore **/name: folder "a/b/temp" is ignored
+    assert!(ignored("**/temp", "a/b/temp", true));
+    // ignore **/name: file "a/temp/x" is ignored
+    assert!(ignored("**/temp", "a/temp/x", false));
+}
+
+#[test]
+fn follows_ignore_rules_4() {
+    // ignore **/name: folder "temporary" is kept
+    assert!(!ignored("**/temp", "temporary", true));
+    // ignore name/**: file "logs/a/b.txt" is ignored
+    assert!(ignored("logs/**", "logs/a/b.txt", false));
+    // ignore name/**: folder "logs/a" is ignored
+    assert!(ignored("logs/**", "logs/a", true));
+    // ignore name/**: folder "logs" is kept
+    assert!(!ignored("logs/**", "logs", true));
+    // ignore name/**: file "x/logs/a" is kept
+    assert!(!ignored("logs/**", "x/logs/a", false));
+    // ignore a/**/z: file "a/z" is ignored
+    assert!(ignored("a/**/z", "a/z", false));
+    // ignore a/**/z: file "a/b/c/z" is ignored
+    assert!(ignored("a/**/z", "a/b/c/z", false));
+    // ignore a/**/z: file "a/b/c/y" is kept
+    assert!(!ignored("a/**/z", "a/b/c/y", false));
+    // ignore a file inside an ignored folder cannot be brought back: file "build/keep.txt" is ignored
+    assert!(ignored("build/\n!build/keep.txt", "build/keep.txt", false));
+    // ignore a file inside an ignored folder cannot be brought back: folder "build" is ignored
+    assert!(ignored("build/\n!build/keep.txt", "build", true));
+    // ignore folders ignored, one brought back: folder "src" is kept
+    assert!(!ignored("*/\n!src/", "src", true));
+    // ignore folders ignored, one brought back: folder "lib" is ignored
+    assert!(ignored("*/\n!src/", "lib", true));
+    // ignore folders ignored, one brought back: file "src/a.ts" is kept
+    assert!(!ignored("*/\n!src/", "src/a.ts", false));
+}
+
+#[test]
+fn follows_ignore_rules_5() {
+    // ignore folders ignored, one brought back: file "lib/a.ts" is ignored
+    assert!(ignored("*/\n!src/", "lib/a.ts", false));
+    // ignore folders ignored, one brought back: file "a.ts" is kept
+    assert!(!ignored("*/\n!src/", "a.ts", false));
+    // ignore trailing blanks in a rule are dropped: file "a.log" is ignored
+    assert!(ignored("*.log   \ntmp/\t", "a.log", false));
+    // ignore trailing blanks in a rule are dropped: folder "tmp" is ignored
+    assert!(ignored("*.log   \ntmp/\t", "tmp", true));
+    // ignore one text with CRLF line ends: file "a.log" is ignored
+    assert!(ignored("*.log\r\nbuild/\r\n# note\r\n!keep.log\r\n", "a.log", false));
+    // ignore one text with CRLF line ends: file "keep.log" is kept
+    assert!(!ignored("*.log\r\nbuild/\r\n# note\r\n!keep.log\r\n", "keep.log", false));
+    // ignore one text with CRLF line ends: folder "build" is ignored
+    assert!(ignored("*.log\r\nbuild/\r\n# note\r\n!keep.log\r\n", "build", true));
+    // ignore one text with CRLF line ends: file "note" is kept
+    assert!(!ignored("*.log\r\nbuild/\r\n# note\r\n!keep.log\r\n", "note", false));
+    // ignore several texts, in order: file "a.bak" is ignored
+    assert!(ignored("*.bak\n*.tmp\n\n!keep.bak\n", "a.bak", false));
+    // ignore several texts, in order: file "keep.bak" is kept
+    assert!(!ignored("*.bak\n*.tmp\n\n!keep.bak\n", "keep.bak", false));
+    // ignore several texts, in order: file "a.tmp" is ignored
+    assert!(ignored("*.bak\n*.tmp\n\n!keep.bak\n", "a.tmp", false));
+    // ignore the root is never ignored: folder "" is kept
+    assert!(!ignored("*", "", true));
+    // ignore the root is never ignored: file "a" is ignored
+    assert!(ignored("*", "a", false));
+}
+
+#[test]
+fn follows_ignore_rules_6() {
+    // ignore the root is never ignored: file "a/b" is ignored
+    assert!(ignored("*", "a/b", false));
+    // ignore no rules: file "a" is kept
+    assert!(!ignored("", "a", false));
+    // ignore no rules: folder "node_modules" is kept
+    assert!(!ignored("", "node_modules", true));
+    // ignore a class and a question mark: file "m.pyc" is ignored
+    assert!(ignored("*.py[co]\nfile?.txt", "m.pyc", false));
+    // ignore a class and a question mark: file "m.pyo" is ignored
+    assert!(ignored("*.py[co]\nfile?.txt", "m.pyo", false));
+    // ignore a class and a question mark: file "m.py" is kept
+    assert!(!ignored("*.py[co]\nfile?.txt", "m.py", false));
+    // ignore a class and a question mark: file "file1.txt" is ignored
+    assert!(ignored("*.py[co]\nfile?.txt", "file1.txt", false));
+    // ignore a class and a question mark: file "file10.txt" is kept
+    assert!(!ignored("*.py[co]\nfile?.txt", "file10.txt", false));
+    // ignore a rule that is only a slash or only a bang is skipped: file "a.x" is ignored
+    assert!(ignored("/\n!\n*.x", "a.x", false));
+    // ignore a rule that is only a slash or only a bang is skipped: file "a" is kept
+    assert!(!ignored("/\n!\n*.x", "a", false));
+}
+
+#[test]
+fn ignores_the_usual_folders_1() {
+    // default ignores: folder ".git" is ignored
+    assert!(ignored_by_default(".git", true));
+    // default ignores: file ".git/config" is ignored
+    assert!(ignored_by_default(".git/config", false));
+    // default ignores: file "node_modules/x/index.js" is ignored
+    assert!(ignored_by_default("node_modules/x/index.js", false));
+    // default ignores: folder "packages/a/node_modules" is ignored
+    assert!(ignored_by_default("packages/a/node_modules", true));
+    // default ignores: folder "dist" is ignored
+    assert!(ignored_by_default("dist", true));
+    // default ignores: file "dist" is kept
+    assert!(!ignored_by_default("dist", false));
+    // default ignores: file "src/index.ts" is kept
+    assert!(!ignored_by_default("src/index.ts", false));
+    // default ignores: file ".DS_Store" is ignored
+    assert!(ignored_by_default(".DS_Store", false));
+    // default ignores: file "a/b/.DS_Store" is ignored
+    assert!(ignored_by_default("a/b/.DS_Store", false));
+    // default ignores: folder "bazel-bin" is ignored
+    assert!(ignored_by_default("bazel-bin", true));
+    // default ignores: file "bazel-out/x/y" is ignored
+    assert!(ignored_by_default("bazel-out/x/y", false));
+}
+
+#[test]
+fn ignores_the_usual_folders_2() {
+    // default ignores: folder "bazel" is kept
+    assert!(!ignored_by_default("bazel", true));
+    // default ignores: file "target/debug/app" is ignored
+    assert!(ignored_by_default("target/debug/app", false));
+    // default ignores: file "__pycache__/m.pyc" is ignored
+    assert!(ignored_by_default("__pycache__/m.pyc", false));
+    // default ignores: folder ".venv/lib" is ignored
+    assert!(ignored_by_default(".venv/lib", true));
+    // default ignores: folder "venv" is ignored
+    assert!(ignored_by_default("venv", true));
+    // default ignores: file "coverage/lcov.info" is ignored
+    assert!(ignored_by_default("coverage/lcov.info", false));
+    // default ignores: folder ".next/static" is ignored
+    assert!(ignored_by_default(".next/static", true));
+    // default ignores: folder ".nuxt" is ignored
+    assert!(ignored_by_default(".nuxt", true));
+    // default ignores: folder ".svelte-kit/output" is ignored
+    assert!(ignored_by_default(".svelte-kit/output", true));
+    // default ignores: folder ".cache" is ignored
+    assert!(ignored_by_default(".cache", true));
+    // default ignores: file ".idea/workspace.xml" is ignored
+    assert!(ignored_by_default(".idea/workspace.xml", false));
+}
+
+#[test]
+fn ignores_the_usual_folders_3() {
+    // default ignores: folder ".gradle" is ignored
+    assert!(ignored_by_default(".gradle", true));
+    // default ignores: folder "build" is ignored
+    assert!(ignored_by_default("build", true));
+    // default ignores: file "build.gradle" is kept
+    assert!(!ignored_by_default("build.gradle", false));
+    // default ignores: folder "out" is ignored
+    assert!(ignored_by_default("out", true));
+    // default ignores: folder "output" is kept
+    assert!(!ignored_by_default("output", true));
+    // default ignores: file ".github/workflows/ci.yml" is kept
+    assert!(!ignored_by_default(".github/workflows/ci.yml", false));
+    // default ignores: file ".gitignore" is kept
+    assert!(!ignored_by_default(".gitignore", false));
+    // default ignores: file "src/target.ts" is kept
+    assert!(!ignored_by_default("src/target.ts", false));
+    // default ignores: file "docs/build/index.html" is ignored
+    assert!(ignored_by_default("docs/build/index.html", false));
+}
+
+#[test]
+fn knows_binary_names_1() {
+    // binary by name: "a.png" is binary
+    assert!(is_binary_path("a.png"));
+    // binary by name: "A.PNG" is binary
+    assert!(is_binary_path("A.PNG"));
+    // binary by name: "photo.JPeG" is binary
+    assert!(is_binary_path("photo.JPeG"));
+    // binary by name: "icon.ico" is binary
+    assert!(is_binary_path("icon.ico"));
+    // binary by name: "a.svg" is text
+    assert!(!is_binary_path("a.svg"));
+    // binary by name: "a.ts" is text
+    assert!(!is_binary_path("a.ts"));
+    // binary by name: "archive.tar.gz" is binary
+    assert!(is_binary_path("archive.tar.gz"));
+    // binary by name: "x.zip" is binary
+    assert!(is_binary_path("x.zip"));
+    // binary by name: "font.woff2" is binary
+    assert!(is_binary_path("font.woff2"));
+    // binary by name: "doc.pdf" is binary
+    assert!(is_binary_path("doc.pdf"));
+    // binary by name: "app.wasm" is binary
+    assert!(is_binary_path("app.wasm"));
+    // binary by name: "lib.so" is binary
+    assert!(is_binary_path("lib.so"));
+    // binary by name: "movie.mp4" is binary
+    assert!(is_binary_path("movie.mp4"));
+    // binary by name: "song.mp3" is binary
+    assert!(is_binary_path("song.mp3"));
+}
+
+#[test]
+fn knows_binary_names_2() {
+    // binary by name: "sheet.xlsx" is binary
+    assert!(is_binary_path("sheet.xlsx"));
+    // binary by name: "run.exe" is binary
+    assert!(is_binary_path("run.exe"));
+    // binary by name: "db.sqlite" is binary
+    assert!(is_binary_path("db.sqlite"));
+    // binary by name: "Makefile" is text
+    assert!(!is_binary_path("Makefile"));
+    // binary by name: ".gitignore" is text
+    assert!(!is_binary_path(".gitignore"));
+    // binary by name: "data.json" is text
+    assert!(!is_binary_path("data.json"));
+    // binary by name: "notes.md" is text
+    assert!(!is_binary_path("notes.md"));
+    // binary by name: "x.min.js" is text
+    assert!(!is_binary_path("x.min.js"));
+    // binary by name: "src/img.png/readme" is text
+    assert!(!is_binary_path("src/img.png/readme"));
+    // binary by name: "package-lock.json" is text
+    assert!(!is_binary_path("package-lock.json"));
+    // binary by name: "style.css" is text
+    assert!(!is_binary_path("style.css"));
+    // binary by name: "page.html" is text
+    assert!(!is_binary_path("page.html"));
+    // binary by name: "" is text
+    assert!(!is_binary_path(""));
+}
+
+#[test]
+fn finds_binary_content() {
+    // binary by content: no bytes
+    let b1 = bytes_of(0, 65);
+    assert!(!looks_binary(b1.as_slice()));
+    // binary by content: plain text
+    let b2 = bytes_of(5000, 65);
+    assert!(!looks_binary(b2.as_slice()));
+    // binary by content: a NUL as the first byte
+    let mut b3 = bytes_of(1, 65);
+    b3[0] = 0;
+    assert!(looks_binary(b3.as_slice()));
+    // binary by content: a NUL in the middle
+    let mut b4 = bytes_of(100, 65);
+    b4[50] = 0;
+    assert!(looks_binary(b4.as_slice()));
+    // binary by content: a NUL as byte 8,000
+    let mut b5 = bytes_of(10000, 65);
+    b5[7999] = 0;
+    assert!(looks_binary(b5.as_slice()));
+    // binary by content: a NUL just after the first 8,000 bytes
+    let mut b6 = bytes_of(10000, 65);
+    b6[8000] = 0;
+    assert!(!looks_binary(b6.as_slice()));
+    // binary by content: a NUL far behind
+    let mut b7 = bytes_of(20000, 65);
+    b7[15000] = 0;
+    assert!(!looks_binary(b7.as_slice()));
+    // binary by content: high bytes without a NUL
+    let b8 = bytes_of(9000, 200);
+    assert!(!looks_binary(b8.as_slice()));
+}
+
+#[test]
+fn the_default_ignore_list() {
+    // the default ignore list
+    let list = default_ignores();
+    assert_eq!(DEFAULT_IGNORES.len(), 18);
+    assert_eq!(list.len(), 18);
+    let mut joined = String::new();
+    let mut i: usize = 0;
+    while i < list.len() {
+        joined.push_str(list[i].as_str());
+        joined.push(' ');
+        i += 1;
+    }
+    assert!(joined == ".git/ node_modules/ dist/ build/ out/ target/ .next/ .nuxt/ .svelte-kit/ .cache/ .venv/ venv/ __pycache__/ coverage/ .idea/ .gradle/ .DS_Store bazel-*/ ");
+}
+
+// ---------- search.json ----------
+
+#[test]
+fn searches_plain_text_1() {
+    // plain text: every line that holds the query
+    assert!(grep("alpha\nbeta\ngamma\n", "a", false, GREP_DEFAULT_MAX) == "1:alpha\n2:beta\n3:gamma\n");
+    // plain text: one line
+    assert!(grep("alpha\nbeta\ngamma\n", "eta", false, GREP_DEFAULT_MAX) == "2:beta\n");
+    // no match
+    assert!(grep("alpha\nbeta\ngamma\n", "zzz", false, GREP_DEFAULT_MAX) == "");
+    // an empty query finds nothing
+    assert!(grep("alpha\nbeta\ngamma\n", "", false, GREP_DEFAULT_MAX) == "");
+    // an empty text finds nothing
+    assert!(grep("", "a", false, GREP_DEFAULT_MAX) == "");
+    // letter case is ignored by default
+    assert!(grep("Hello\nhello\nHELLO\nbye", "hello", false, GREP_DEFAULT_MAX) == "1:Hello\n2:hello\n3:HELLO\n");
+    // letter case is ignored in the query too
+    assert!(grep("hello\nbye", "HeLLo", false, GREP_DEFAULT_MAX) == "1:hello\n");
+    // caseSensitive
+    assert!(grep("Hello\nhello\nHELLO\nbye", "hello", true, GREP_DEFAULT_MAX) == "2:hello\n");
+    // caseSensitive false is the default
+    assert!(grep("Hello\nbye", "hello", false, GREP_DEFAULT_MAX) == "1:Hello\n");
+    // max stops after that many lines
+    assert!(grep("alpha\nbeta\ngamma\n", "a", false, 2) == "1:alpha\n2:beta\n");
+    // max 0 finds nothing
+    assert!(grep("alpha\nbeta\ngamma\n", "a", false, 0) == "");
+    // a line counts once however often the query is in it
+    assert!(grep("aaa\nb", "a", false, GREP_DEFAULT_MAX) == "1:aaa\n");
+    // line numbers start at 1; the last line needs no line end
+    assert!(grep("x\ny\nfind me", "find", false, GREP_DEFAULT_MAX) == "3:find me\n");
+}
+
+#[test]
+fn searches_plain_text_2() {
+    // CRLF text: the CR is not part of the line
+    assert!(grep("a\r\nfind me\r\nb\r\n", "find", false, GREP_DEFAULT_MAX) == "2:find me\n");
+    // the blanks around a line are not part of the hit
+    assert!(grep("    indented match  \n\tand a tab match\t\n", "match", false, GREP_DEFAULT_MAX) == "1:indented match\n2:and a tab match\n");
+    // a query with blanks
+    assert!(grep("const a = 1;\nconst  a = 2;\n", "a = 1", false, GREP_DEFAULT_MAX) == "1:const a = 1;\n");
+    // a line is never matched together with the next one
+    assert!(grep("a\nb", "a\nb", false, GREP_DEFAULT_MAX) == "");
+    // characters that mean something in a pattern are plain text
+    assert!(grep("a.b\naxb\n(x)*\n", "a.b", false, GREP_DEFAULT_MAX) == "1:a.b\n");
+    // brackets and stars are plain text
+    assert!(grep("a.b\n(x)*\n[y]\n", "(x)*", false, GREP_DEFAULT_MAX) == "2:(x)*\n");
+    // a blank line can match a blank query
+    assert!(grep("a\n \nb", " ", false, GREP_DEFAULT_MAX) == "2:\n");
+    // Unicode text
+    assert!(grep("\u{540d}\u{524d} = \u{592a}\u{90ce}\n\u{5e74}\u{9f62} = 20\n\u{540d}\u{524d} = \u{82b1}\u{5b50}\n", "\u{540d}\u{524d}", false, GREP_DEFAULT_MAX) == "1:\u{540d}\u{524d} = \u{592a}\u{90ce}\n3:\u{540d}\u{524d} = \u{82b1}\u{5b50}\n");
+    // Unicode letter case is ignored
+    assert!(grep("CAF\u{c9}\ncaf\u{e9}\n", "caf\u{e9}", false, GREP_DEFAULT_MAX) == "1:CAF\u{c9}\n2:caf\u{e9}\n");
+    // emoji
+    assert!(grep("ship \u{1f680} it\nno rocket\n", "\u{1f680}", false, GREP_DEFAULT_MAX) == "1:ship \u{1f680} it\n");
+    // a hit is cut at 300 characters
+    let mut t1 = String::new();
+    t1.push_str(&rep("x", 350));
+    t1.push_str(" needle\n");
+    let mut t2 = String::new();
+    t2.push_str("1:");
+    t2.push_str(&rep("x", 300));
+    t2.push_str("\n");
+    assert!(grep(t1.as_str(), "needle", false, GREP_DEFAULT_MAX) == t2.as_str());
+    // a line of exactly 300 characters is whole
+    let mut t3 = String::new();
+    t3.push_str(&rep("y", 294));
+    t3.push_str("needle\n");
+    let mut t4 = String::new();
+    t4.push_str("1:");
+    t4.push_str(&rep("y", 294));
+    t4.push_str("needle\n");
+    assert!(grep(t3.as_str(), "needle", false, GREP_DEFAULT_MAX) == t4.as_str());
+    // the cut never splits an emoji
+    let mut t5 = String::new();
+    t5.push_str(&rep("a", 299));
+    t5.push_str("\u{1f680}\u{1f680} needle\n");
+    let mut t6 = String::new();
+    t6.push_str("1:");
+    t6.push_str(&rep("a", 299));
+    t6.push_str("\u{1f680}\n");
+    assert!(grep(t5.as_str(), "needle", false, GREP_DEFAULT_MAX) == t6.as_str());
+}
+
+#[test]
+fn searches_long_texts() {
+    // repeat: 250 matching lines, default max of 200
+    let text1 = rep("match me\n", 250);
+    let hits1 = grep_text(text1.as_str(), "match", false, GREP_DEFAULT_MAX);
+    assert!(hits1.len() == 200 && hits1[199].line == 200);
+    // repeat: a match on every third line of 3,000
+    let text2 = rep("no\nno\nyes here\n", 1000);
+    let hits2 = grep_text(text2.as_str(), "YES", false, 5000);
+    assert!(hits2.len() == 1000 && hits2[999].line == 3000);
+}

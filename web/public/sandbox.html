@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta name="referrer" content="no-referrer" />
+<title>Preview</title>
+<!--
+  The empty page behind every preview and every script run.
+
+  The app shows it in a sandboxed frame (no allow-same-origin), so it has its own empty origin and cannot read the app's
+  storage, keys or files. It waits for one message from the app that holds the document to show, and becomes that document.
+  It is a file of its own, not a srcdoc, so that it does not inherit the app's strict content security policy:
+  project code may load what it likes, and it does so in the sandbox.
+
+  Two guards make it useless to anyone else:
+    1. It only runs when it has an opaque origin, which means it is sandboxed. Opened directly, or framed without a
+       sandbox by another site, it does nothing.
+    2. It only accepts a message whose sender is this site's own origin.
+-->
+<script>
+  (function () {
+    if (self.origin !== 'null' || parent === self) {
+      document.title = 'Nothing to see here';
+      document.documentElement.appendChild(document.createTextNode('This page only works inside the app.'));
+      return;
+    }
+    function once(event) {
+      var d = event.data;
+      if (event.source !== parent || event.origin !== location.origin) return;
+      if (!d || d.source !== 'uc-host' || typeof d.html !== 'string') return;
+      removeEventListener('message', once);
+      document.open();
+      document.write(d.html);
+      document.close();
+    }
+    addEventListener('message', once);
+    parent.postMessage({ source: 'uc-sandbox', ready: true }, '*');
+  })();
+</script>

@@ -1,0 +1,11 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The types that the engine crates hand to each other. They mirror web/src/contracts.ts.
+rattle_library(
+    name = "uc_types",
+    deps = [
+        "@rattle//library/std",
+        "//crates/json:uc_json",
+    ],
+    visibility = ["//visibility:public"],
+)

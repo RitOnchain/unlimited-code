@@ -1,0 +1,278 @@
+/* The preview pane: a small bar, the sandboxed frame, and the console that folds away under it. */
+.pv-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.pv-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 36px;
+  padding: 0 var(--s-1) 0 var(--s-2);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.pv-entry {
+  display: inline-flex;
+  min-width: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.pv-entry.plain,
+.pv-entry .menu-trigger {
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-s);
+}
+.pv-entry.plain {
+  display: inline-flex;
+}
+.pv-entry .menu {
+  min-width: 0;
+}
+.pv-entry .menu-trigger:hover,
+.pv-entry .menu-trigger[aria-expanded='true'] {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.pv-entry svg {
+  flex: none;
+}
+.pv-entry-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.pv-bar-space {
+  flex: 1;
+}
+.pv-bar .icon-btn {
+  flex: none;
+  position: relative;
+  width: 28px;
+  height: 28px;
+}
+.pv-console-toggle.on {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.pv-errors {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--shell-err);
+  color: var(--bg);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+.pv-warnings {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-1) var(--s-2) var(--s-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 12px;
+}
+.pv-warnings > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--warn);
+}
+.pv-warnings ul {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.pv-warnings .icon-btn {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-top: -3px;
+}
+
+.pv-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+/* a web page starts on white, whatever the app's theme is; Canvas is that white without naming a colour */
+.pv-frame {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  color-scheme: light;
+  background: Canvas;
+}
+.pv-stage > .shell-empty {
+  flex: 1;
+}
+.pv-stage .btn {
+  margin-top: var(--s-2);
+}
+
+.pv-console {
+  position: relative;
+  flex: 0 0 calc(var(--pv-console, 0.35) * 100%);
+  min-height: 96px;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.pv-console-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 32px;
+  padding: 0 var(--s-1) 0 var(--s-3);
+}
+.pv-console-title {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.pv-console-space {
+  flex: 1;
+}
+.pv-console-bar .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+.btn.pv-small {
+  min-height: 26px;
+  padding: 0 var(--s-2);
+  gap: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.btn.pv-small:hover:not(:disabled) {
+  color: var(--text);
+}
+.pv-logs {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: var(--s-2);
+  font: 12px/1.5 var(--font-mono);
+  outline-offset: -2px;
+}
+.pv-log {
+  display: flex;
+  gap: var(--s-2);
+  padding: 2px var(--s-3);
+  border-left: 2px solid transparent;
+}
+.pv-log + .pv-log {
+  border-top: 1px solid var(--line);
+}
+.pv-log-level {
+  flex: none;
+  width: 5ch;
+  color: var(--text-2);
+}
+.pv-log-text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pv-log.info .pv-log-level {
+  color: var(--shell-info);
+}
+.pv-log.warn {
+  border-left-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+.pv-log.warn .pv-log-level {
+  color: var(--shell-warn);
+}
+.pv-log.error {
+  border-left-color: var(--err);
+  background: var(--del-bg);
+}
+.pv-log.error .pv-log-level,
+.pv-log.error .pv-log-text {
+  color: var(--shell-err);
+}
+.pv-logs-none {
+  margin: 0;
+  padding: var(--s-2) var(--s-3);
+  color: var(--text-2);
+  font-family: var(--font-ui);
+}
+
+@media (pointer: coarse) {
+  .pv-bar {
+    height: var(--tap);
+    padding-right: 0;
+  }
+  .pv-bar .icon-btn,
+  .pv-console-bar .icon-btn {
+    width: var(--tap);
+    height: var(--tap);
+  }
+  .pv-entry.plain,
+  .pv-entry .menu-trigger {
+    height: var(--tap);
+  }
+  .pv-errors {
+    top: 6px;
+    right: 6px;
+  }
+  .pv-console-bar {
+    height: var(--tap);
+    padding-right: 0;
+  }
+  .btn.pv-small {
+    min-height: var(--tap);
+    font-size: 13px;
+  }
+  .pv-warnings .icon-btn {
+    width: var(--tap);
+    height: var(--tap);
+    margin: -10px 0;
+  }
+  .pv-logs {
+    font-size: 13px;
+  }
+}
+@media (max-width: 420px) {
+  .pv-small > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .btn.pv-small {
+    min-width: var(--tap);
+    padding: 0;
+  }
+}

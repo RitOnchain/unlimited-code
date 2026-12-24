@@ -1,0 +1,54 @@
+# Checks every push: types, unit tests, the bridge's security tests, a full build, the browser tests
+# against a scripted model server, and the Rattle crates (compiled and tested with the Rust compiler). No secrets are used anywhere. Actions are pinned to exact commits.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Types, tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Types
+        run: npm run typecheck
+      - name: Unit tests (engine, providers, agent, workspace, UI logic)
+        run: npm test
+      - name: Bridge security tests
+        working-directory: .
+        run: node --test tools/bridge.test.mjs
+      - name: Build the page
+        run: npm run build
+      - name: Browser tests on phone and desktop sizes
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+
+  crates:
+    # The Rattle compiler needs 32 GiB and hours to bootstrap, so it cannot run here. The crates are written in
+    # Rattle's Rust dialect and also build with the Rust compiler: this runs their conformance tests that way.
+    name: Rattle crates, checked with the Rust compiler
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 tools/check-crates-as-rust.py

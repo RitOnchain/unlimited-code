@@ -1,0 +1,547 @@
+//! A small, strict JSON reader and writer for Unlimited Code's engine and self-host server.
+//! Built by @RitOnchain (https://x.com/RitOnchain).
+//!
+//! Reading is bounded: arrays and objects nest at most MAX_DEPTH deep, numbers follow the
+//! JSON grammar and must be finite, and strings must be valid UTF-8 with valid escapes.
+//! Writing gives the same text as JavaScript's JSON.stringify for strings, so the Rattle
+//! engine and its TypeScript port agree byte for byte.
+//!
+//! Nothing here indexes past the end of its input or overflows: every index is checked
+//! against the length first, because in this dialect a bad index stops the whole program.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+#[cfg(test)]
+mod tests;
+
+/// Arrays and objects may nest this deep. Deeper input is refused, so reading cannot run
+/// out of stack.
+pub const MAX_DEPTH: usize = 64;
+
+/// The largest whole number that every JSON reader keeps exact: 2^53 - 1.
+const MAX_SAFE_INTEGER: f64 = 9007199254740991.0;
+
+#[derive(Clone, PartialEq)]
+pub enum Value {
+    Null,
+    Bool(bool),
+    Num(f64),
+    Str(String),
+    Arr(Vec<Value>),
+    /// Members in the order they were written. A name may appear twice; `get` gives the last.
+    Obj(Vec<(String, Value)>),
+}
+
+impl Value {
+    /// The member `key` of an object. When a name is written twice the last one wins, as in
+    /// JavaScript's JSON.parse.
+    pub fn get(&self, key: &str) -> Option<&Value> {
+        match self {
+            Value::Obj(members) => {
+                let mut i: usize = members.len();
+                while i > 0 {
+                    i -= 1;
+                    if members[i].0 == key {
+                        return Some(&members[i].1);
+                    }
+                }
+                None
+            }
+            _ => None,
+        }
+    }
+
+    pub fn is_null(&self) -> bool {
+        match self {
+            Value::Null => true,
+            _ => false,
+        }
+    }
+
+    pub fn as_f64(&self) -> Option<f64> {
+        match self {
+            Value::Num(n) => Some(*n),
+            _ => None,
+        }
+    }
+
+    /// A whole number from 0 to 2^53 - 1, such as a count or a line number.
+    pub fn as_usize(&self) -> Option<usize> {
+        match self {
+            Value::Num(n) => {
+                let v = *n;
+                if v >= 0.0 && v <= MAX_SAFE_INTEGER && v.floor() == v {
+                    Some(v as usize)
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        }
+    }
+
+    pub fn as_bool(&self) -> Option<bool> {
+        match self {
+            Value::Bool(b) => Some(*b),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(&self) -> Option<&str> {
+        match self {
+            Value::Str(s) => Some(s.as_str()),
+            _ => None,
+        }
+    }
+
+    pub fn as_arr(&self) -> Option<&Vec<Value>> {
+        match self {
+            Value::Arr(a) => Some(a),
+            _ => None,
+        }
+    }
+
+    pub fn as_obj(&self) -> Option<&Vec<(String, Value)>> {
+        match self {
+            Value::Obj(o) => Some(o),
+            _ => None,
+        }
+    }
+
+    /// A number member, or NaN when it is missing or not a number.
+    pub fn num(&self, key: &str) -> f64 {
+        match self.get(key) {
+            Some(v) => match v.as_f64() {
+                Some(n) => n,
+                None => f64::NAN,
+            },
+            None => f64::NAN,
+        }
+    }
+}
+
+// ---------- reading ----------
+
+/// Parses a complete JSON document. The error is a short sentence that says what is wrong.
+pub fn parse(text: &str) -> Result<Value, String> {
+    let b = text.as_bytes();
+    let mut i: usize = 0;
+    let v = parse_value(b, &mut i, 0)?;
+    skip_ws(b, &mut i);
+    if i != b.len() {
+        return Err(String::from("Unexpected text after the JSON value"));
+    }
+    Ok(v)
+}
+
+fn skip_ws(b: &[u8], i: &mut usize) {
+    while *i < b.len() && (b[*i] == b' ' || b[*i] == b'\n' || b[*i] == b'\r' || b[*i] == b'\t') {
+        *i += 1;
+    }
+}
+
+fn is_digit(c: u8) -> bool {
+    c >= b'0' && c <= b'9'
+}
+
+/// Steps over `word` if the input has it at `*i`. `*i` is never past the end of `b`.
+fn expect_word(b: &[u8], i: &mut usize, word: &str) -> Result<(), String> {
+    let w = word.as_bytes();
+    let start = *i;
+    if start > b.len() || w.len() > b.len() - start {
+        return Err(String::from("Invalid JSON literal"));
+    }
+    let mut k: usize = 0;
+    while k < w.len() {
+        if b[start + k] != w[k] {
+            return Err(String::from("Invalid JSON literal"));
+        }
+        k += 1;
+    }
+    *i = start + w.len();
+    Ok(())
+}
+
+/// Reads one value. `depth` is how many arrays and objects enclose it.
+fn parse_value(b: &[u8], i: &mut usize, depth: usize) -> Result<Value, String> {
+    skip_ws(b, i);
+    if *i >= b.len() {
+        return Err(String::from("Unexpected end of JSON"));
+    }
+    let c = b[*i];
+    if c == b'{' {
+        if depth >= MAX_DEPTH {
+            return Err(String::from("JSON is nested too deeply"));
+        }
+        return parse_object(b, i, depth + 1);
+    }
+    if c == b'[' {
+        if depth >= MAX_DEPTH {
+            return Err(String::from("JSON is nested too deeply"));
+        }
+        return parse_array(b, i, depth + 1);
+    }
+    if c == b'"' {
+        let s = parse_string(b, i)?;
+        return Ok(Value::Str(s));
+    }
+    if c == b't' {
+        expect_word(b, i, "true")?;
+        return Ok(Value::Bool(true));
+    }
+    if c == b'f' {
+        expect_word(b, i, "false")?;
+        return Ok(Value::Bool(false));
+    }
+    if c == b'n' {
+        expect_word(b, i, "null")?;
+        return Ok(Value::Null);
+    }
+    parse_number(b, i)
+}
+
+/// Reads an object whose '{' is at `*i`. `depth` counts this object.
+fn parse_object(b: &[u8], i: &mut usize, depth: usize) -> Result<Value, String> {
+    *i += 1;
+    let mut members: Vec<(String, Value)> = Vec::new();
+    skip_ws(b, i);
+    if *i < b.len() && b[*i] == b'}' {
+        *i += 1;
+        return Ok(Value::Obj(members));
+    }
+    loop {
+        skip_ws(b, i);
+        if *i >= b.len() || b[*i] != b'"' {
+            return Err(String::from("Expected a member name"));
+        }
+        let key = parse_string(b, i)?;
+        skip_ws(b, i);
+        if *i >= b.len() || b[*i] != b':' {
+            return Err(String::from("Expected ':' after a member name"));
+        }
+        *i += 1;
+        let v = parse_value(b, i, depth)?;
+        members.push((key, v));
+        skip_ws(b, i);
+        if *i < b.len() && b[*i] == b',' {
+            *i += 1;
+            continue;
+        }
+        if *i < b.len() && b[*i] == b'}' {
+            *i += 1;
+            return Ok(Value::Obj(members));
+        }
+        return Err(String::from("Expected ',' or '}' in an object"));
+    }
+}
+
+/// Reads an array whose '[' is at `*i`. `depth` counts this array.
+fn parse_array(b: &[u8], i: &mut usize, depth: usize) -> Result<Value, String> {
+    *i += 1;
+    let mut items: Vec<Value> = Vec::new();
+    skip_ws(b, i);
+    if *i < b.len() && b[*i] == b']' {
+        *i += 1;
+        return Ok(Value::Arr(items));
+    }
+    loop {
+        let v = parse_value(b, i, depth)?;
+        items.push(v);
+        skip_ws(b, i);
+        if *i < b.len() && b[*i] == b',' {
+            *i += 1;
+            continue;
+        }
+        if *i < b.len() && b[*i] == b']' {
+            *i += 1;
+            return Ok(Value::Arr(items));
+        }
+        return Err(String::from("Expected ',' or ']' in an array"));
+    }
+}
+
+/// Reads a number by the JSON grammar: an optional '-', then 0 or digits that do not
+/// start with 0, then an optional fraction and an optional exponent. The value is kept
+/// as an f64 and must be finite.
+fn parse_number(b: &[u8], i: &mut usize) -> Result<Value, String> {
+    let start = *i;
+    let mut j = start;
+    if j < b.len() && b[j] == b'-' {
+        j += 1;
+    }
+    if j >= b.len() || !is_digit(b[j]) {
+        return Err(String::from("Unexpected character in JSON"));
+    }
+    if b[j] == b'0' {
+        j += 1;
+    } else {
+        while j < b.len() && is_digit(b[j]) {
+            j += 1;
+        }
+    }
+    if j < b.len() && b[j] == b'.' {
+        j += 1;
+        if j >= b.len() || !is_digit(b[j]) {
+            return Err(String::from("Invalid number"));
+        }
+        while j < b.len() && is_digit(b[j]) {
+            j += 1;
+        }
+    }
+    if j < b.len() && (b[j] == b'e' || b[j] == b'E') {
+        j += 1;
+        if j < b.len() && (b[j] == b'+' || b[j] == b'-') {
+            j += 1;
+        }
+        if j >= b.len() || !is_digit(b[j]) {
+            return Err(String::from("Invalid number"));
+        }
+        while j < b.len() && is_digit(b[j]) {
+            j += 1;
+        }
+    }
+    let digits: &[u8] = &b[start..j];
+    let text = match std::str::from_utf8(digits) {
+        Ok(t) => t,
+        Err(_) => return Err(String::from("Invalid number")),
+    };
+    *i = j;
+    match text.parse::<f64>() {
+        Ok(n) => {
+            if n.is_finite() {
+                Ok(Value::Num(n))
+            } else {
+                Err(String::from("Numbers must be finite"))
+            }
+        }
+        Err(_) => Err(String::from("Invalid number")),
+    }
+}
+
+/// The four hexadecimal digits of a \u escape, which start at `at`.
+fn hex4(b: &[u8], at: usize) -> Result<u32, String> {
+    if at > b.len() || b.len() - at < 4 {
+        return Err(String::from("Truncated \\u escape"));
+    }
+    let mut v: u32 = 0;
+    let mut k: usize = 0;
+    while k < 4 {
+        let c = b[at + k];
+        let d: u32 = if c >= b'0' && c <= b'9' {
+            (c - b'0') as u32
+        } else if c >= b'a' && c <= b'f' {
+            (c - b'a') as u32 + 10
+        } else if c >= b'A' && c <= b'F' {
+            (c - b'A') as u32 + 10
+        } else {
+            return Err(String::from("Invalid \\u escape"));
+        };
+        v = v * 16 + d;
+        k += 1;
+    }
+    Ok(v)
+}
+
+/// The character for a \u escape whose digits gave `unit`; `*i` is just past those digits.
+/// A high surrogate takes the low surrogate that follows it. A surrogate with no partner
+/// becomes U+FFFD, which is what JavaScript writes when it saves such a string.
+fn unit_to_char(b: &[u8], i: &mut usize, unit: u32) -> char {
+    if unit >= 0xD800 && unit < 0xDC00 {
+        let at = *i;
+        if at < b.len() && b.len() - at >= 6 && b[at] == b'\\' && b[at + 1] == b'u' {
+            if let Ok(low) = hex4(b, at + 2) {
+                if low >= 0xDC00 && low < 0xE000 {
+                    *i = at + 6;
+                    let code = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00);
+                    return match char::from_u32(code) {
+                        Some(ch) => ch,
+                        None => '\u{FFFD}',
+                    };
+                }
+            }
+        }
+        return '\u{FFFD}';
+    }
+    match char::from_u32(unit) {
+        Some(ch) => ch,
+        None => '\u{FFFD}',
+    }
+}
+
+/// Reads a string whose opening quote is at `*i`.
+fn parse_string(b: &[u8], i: &mut usize) -> Result<String, String> {
+    *i += 1;
+    let mut out = String::new();
+    let mut run = *i;
+    while *i < b.len() {
+        let c = b[*i];
+        if c == b'"' || c == b'\\' {
+            let plain: &[u8] = &b[run..*i];
+            match std::str::from_utf8(plain) {
+                Ok(s) => out.push_str(s),
+                Err(_) => return Err(String::from("Invalid UTF-8 in a string")),
+            }
+            if c == b'"' {
+                *i += 1;
+                return Ok(out);
+            }
+            if b.len() - *i < 2 {
+                return Err(String::from("Truncated escape"));
+            }
+            let e = b[*i + 1];
+            *i += 2;
+            if e == b'"' {
+                out.push('"');
+            } else if e == b'\\' {
+                out.push('\\');
+            } else if e == b'/' {
+                out.push('/');
+            } else if e == b'b' {
+                out.push('\u{8}');
+            } else if e == b'f' {
+                out.push('\u{c}');
+            } else if e == b'n' {
+                out.push('\n');
+            } else if e == b'r' {
+                out.push('\r');
+            } else if e == b't' {
+                out.push('\t');
+            } else if e == b'u' {
+                let unit = hex4(b, *i)?;
+                *i += 4;
+                let ch = unit_to_char(b, i, unit);
+                out.push(ch);
+            } else {
+                return Err(String::from("Invalid escape"));
+            }
+            run = *i;
+        } else if c < 0x20 {
+            return Err(String::from("Control character in a string"));
+        } else {
+            *i += 1;
+        }
+    }
+    Err(String::from("Unterminated string"))
+}
+
+// ---------- writing ----------
+
+/// One lower-case hexadecimal digit for the low four bits of `n`.
+fn hex_digit(n: u8) -> u8 {
+    let d = n & 15;
+    if d < 10 { b'0' + d } else { b'a' + (d - 10) }
+}
+
+/// Appends the escape for a byte that a JSON string cannot hold as it is.
+fn push_escape(out: &mut String, c: u8) {
+    if c == b'"' {
+        out.push_str("\\\"");
+    } else if c == b'\\' {
+        out.push_str("\\\\");
+    } else if c == b'\n' {
+        out.push_str("\\n");
+    } else if c == b'\r' {
+        out.push_str("\\r");
+    } else if c == b'\t' {
+        out.push_str("\\t");
+    } else if c == 0x08 {
+        out.push_str("\\b");
+    } else if c == 0x0C {
+        out.push_str("\\f");
+    } else {
+        out.push_str("\\u00");
+        out.push(hex_digit(c >> 4) as char);
+        out.push(hex_digit(c) as char);
+    }
+}
+
+/// Escapes a string for a JSON string literal (without the quotes), exactly as
+/// JSON.stringify does: `"`, `\` and the control characters below U+0020, nothing else.
+pub fn escape(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(b.len() + 8);
+    // Every byte that needs an escape is ASCII, so each cut below is between characters.
+    let mut run: usize = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'"' || c == b'\\' || c < 0x20 {
+            out.push_str(&s[run..i]);
+            push_escape(&mut out, c);
+            run = i + 1;
+        }
+        i += 1;
+    }
+    out.push_str(&s[run..]);
+    out
+}
+
+/// A string literal with its quotes.
+pub fn quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 10);
+    out.push('"');
+    out.push_str(&escape(s));
+    out.push('"');
+    out
+}
+
+/// A number literal. NaN and the infinities become null and negative zero becomes 0, as
+/// in JSON.stringify. Other numbers are written in plain decimal notation.
+pub fn num(v: f64) -> String {
+    if !v.is_finite() {
+        return String::from("null");
+    }
+    if v == 0.0 {
+        return String::from("0");
+    }
+    format!("{}", v)
+}
+
+/// Writes a value as compact JSON, members in their stored order.
+pub fn write(v: &Value, out: &mut String) {
+    match v {
+        Value::Null => out.push_str("null"),
+        Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
+        Value::Num(n) => out.push_str(&num(*n)),
+        Value::Str(s) => {
+            out.push('"');
+            out.push_str(&escape(s.as_str()));
+            out.push('"');
+        }
+        Value::Arr(items) => {
+            out.push('[');
+            let mut i: usize = 0;
+            while i < items.len() {
+                if i > 0 {
+                    out.push(',');
+                }
+                write(&items[i], out);
+                i += 1;
+            }
+            out.push(']');
+        }
+        Value::Obj(members) => {
+            out.push('{');
+            let mut i: usize = 0;
+            while i < members.len() {
+                if i > 0 {
+                    out.push(',');
+                }
+                out.push('"');
+                out.push_str(&escape(members[i].0.as_str()));
+                out.push_str("\":");
+                write(&members[i].1, out);
+                i += 1;
+            }
+            out.push('}');
+        }
+    }
+}
+
+/// A value as compact JSON text.
+pub fn stringify(v: &Value) -> String {
+    let mut out = String::new();
+    write(v, &mut out);
+    out
+}

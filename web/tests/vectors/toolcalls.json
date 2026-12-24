@@ -1,0 +1,1792 @@
+{
+ "module": "toolcalls",
+ "cases": [
+  {
+   "name": "one call, arguments in pieces",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "call_1",
+       "type": "function",
+       "function": {
+        "name": "read_file",
+        "arguments": ""
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "function": {
+        "arguments": "{\"path\":"
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "function": {
+        "arguments": " \"a.ts\"}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "call_1",
+     "name": "read_file",
+     "arguments": "{\"path\": \"a.ts\"}"
+    }
+   ]
+  },
+  {
+   "name": "two parallel calls, pieces interleaved",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "A",
+       "function": {
+        "name": "read_file",
+        "arguments": ""
+       }
+      }
+     ],
+     [
+      {
+       "index": 1,
+       "id": "B",
+       "function": {
+        "name": "list_dir",
+        "arguments": ""
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "function": {
+        "arguments": "{\"path\":\"a\"}"
+       }
+      }
+     ],
+     [
+      {
+       "index": 1,
+       "function": {
+        "arguments": "{\"path\""
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "function": {
+        "arguments": ""
+       }
+      },
+      {
+       "index": 1,
+       "function": {
+        "arguments": ":\"b\"}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "A",
+     "name": "read_file",
+     "arguments": "{\"path\":\"a\"}"
+    },
+    {
+     "id": "B",
+     "name": "list_dir",
+     "arguments": "{\"path\":\"b\"}"
+    }
+   ]
+  },
+  {
+   "name": "two whole calls in one chunk",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "a",
+       "function": {
+        "name": "one",
+        "arguments": "{}"
+       }
+      },
+      {
+       "index": 1,
+       "id": "b",
+       "function": {
+        "name": "two",
+        "arguments": "{\"x\":1}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "a",
+     "name": "one",
+     "arguments": "{}"
+    },
+    {
+     "id": "b",
+     "name": "two",
+     "arguments": "{\"x\":1}"
+    }
+   ]
+  },
+  {
+   "name": "calls arrive out of order and come back in index order",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 1,
+       "id": "b",
+       "function": {
+        "name": "second",
+        "arguments": "{}"
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "id": "a",
+       "function": {
+        "name": "first",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "a",
+     "name": "first",
+     "arguments": "{}"
+    },
+    {
+     "id": "b",
+     "name": "second",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "a gap in the indexes is skipped",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "a",
+       "function": {
+        "name": "first",
+        "arguments": "{}"
+       }
+      }
+     ],
+     [
+      {
+       "index": 3,
+       "id": "d",
+       "function": {
+        "name": "fourth",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "a",
+     "name": "first",
+     "arguments": "{}"
+    },
+    {
+     "id": "d",
+     "name": "fourth",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "missing index: pieces of one call",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "id": "X",
+       "function": {
+        "name": "f",
+        "arguments": "{\"a\""
+       }
+      }
+     ],
+     [
+      {
+       "function": {
+        "arguments": ":1}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "X",
+     "name": "f",
+     "arguments": "{\"a\":1}"
+    }
+   ]
+  },
+  {
+   "name": "missing index: a new id starts a new call",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "id": "A",
+       "function": {
+        "name": "one",
+        "arguments": "{\"n\":1}"
+       }
+      }
+     ],
+     [
+      {
+       "id": "B",
+       "function": {
+        "name": "two",
+        "arguments": "{\"n\":2}"
+       }
+      }
+     ],
+     [
+      {
+       "id": "C",
+       "function": {
+        "name": "three",
+        "arguments": "{\"n\":3}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "A",
+     "name": "one",
+     "arguments": "{\"n\":1}"
+    },
+    {
+     "id": "B",
+     "name": "two",
+     "arguments": "{\"n\":2}"
+    },
+    {
+     "id": "C",
+     "name": "three",
+     "arguments": "{\"n\":3}"
+    }
+   ]
+  },
+  {
+   "name": "missing index: the same id again is more of the same call",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "id": "A",
+       "function": {
+        "name": "one",
+        "arguments": "{\"n\""
+       }
+      }
+     ],
+     [
+      {
+       "id": "A",
+       "function": {
+        "arguments": ":1}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "A",
+     "name": "one",
+     "arguments": "{\"n\":1}"
+    }
+   ]
+  },
+  {
+   "name": "missing index and missing id: two calls in one chunk stay two calls",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "function": {
+        "name": "one",
+        "arguments": "{}"
+       }
+      },
+      {
+       "function": {
+        "name": "two",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "call_0",
+     "name": "one",
+     "arguments": "{}"
+    },
+    {
+     "id": "call_1",
+     "name": "two",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "missing index: later items of a chunk follow the first one",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "a",
+       "function": {
+        "name": "one",
+        "arguments": "{}"
+       }
+      }
+     ],
+     [
+      {
+       "id": "b",
+       "function": {
+        "name": "two",
+        "arguments": "{}"
+       }
+      },
+      {
+       "function": {
+        "name": "three",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "a",
+     "name": "one",
+     "arguments": "{}"
+    },
+    {
+     "id": "b",
+     "name": "two",
+     "arguments": "{}"
+    },
+    {
+     "id": "call_2",
+     "name": "three",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "missing id becomes call_<index>",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ],
+     [
+      {
+       "index": 2,
+       "function": {
+        "name": "g",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "call_0",
+     "name": "f",
+     "arguments": "{}"
+    },
+    {
+     "id": "call_2",
+     "name": "g",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "the first non-empty id wins",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "",
+       "function": {
+        "name": "f"
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "id": "first",
+       "function": {
+        "arguments": "{"
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "id": "second",
+       "function": {
+        "arguments": "}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "first",
+     "name": "f",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "arguments sent as an object are written as JSON",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "o1",
+       "function": {
+        "name": "write",
+        "arguments": {
+         "path": "a.txt",
+         "n": 1,
+         "deep": {
+          "k": [
+           1,
+           2
+          ]
+         },
+         "s": "é🚀"
+        }
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "o1",
+     "name": "write",
+     "arguments": "{\"path\":\"a.txt\",\"n\":1,\"deep\":{\"k\":[1,2]},\"s\":\"é🚀\"}"
+    }
+   ]
+  },
+  {
+   "name": "an empty arguments object",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "o2",
+       "function": {
+        "name": "now",
+        "arguments": {}
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "o2",
+     "name": "now",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "a call with no name is dropped",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "n",
+       "function": {
+        "arguments": "{}"
+       }
+      },
+      {
+       "index": 1,
+       "id": "m",
+       "function": {
+        "name": "ok",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "m",
+     "name": "ok",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "a name repeated in every piece is not doubled",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "r",
+       "function": {
+        "name": "read_file",
+        "arguments": "{"
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "function": {
+        "name": "read_file",
+        "arguments": "}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "r",
+     "name": "read_file",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "a name sent in pieces is joined",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "p",
+       "function": {
+        "name": "read_"
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "function": {
+        "name": "file",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "p",
+     "name": "read_file",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "no arguments at all gives an empty string",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "k",
+       "function": {
+        "name": "ping"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "k",
+     "name": "ping",
+     "arguments": ""
+    }
+   ]
+  },
+  {
+   "name": "arguments that are null or a number are ignored",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "k",
+       "function": {
+        "name": "f",
+        "arguments": null
+       }
+      }
+     ],
+     [
+      {
+       "index": 0,
+       "function": {
+        "arguments": 7
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "k",
+     "name": "f",
+     "arguments": ""
+    }
+   ]
+  },
+  {
+   "name": "anything that is not an array is ignored",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     null,
+     "tool_calls",
+     {
+      "index": 0
+     },
+     5,
+     [
+      {
+       "index": 0,
+       "id": "z",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "z",
+     "name": "f",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "items that are not objects are skipped",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      null,
+      3,
+      "text",
+      [
+       1
+      ],
+      {
+       "index": 0,
+       "id": "z",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "z",
+     "name": "f",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "an item with no function makes no call",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 0,
+       "id": "q"
+      }
+     ]
+    ]
+   },
+   "out": []
+  },
+  {
+   "name": "an index that is not a usable number counts as missing",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": "0",
+       "id": "s",
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ],
+     [
+      {
+       "index": -1,
+       "id": "t",
+       "function": {
+        "name": "g",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "s",
+     "name": "f",
+     "arguments": "{}"
+    },
+    {
+     "id": "t",
+     "name": "g",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "a fractional index is rounded down",
+   "fn": "assemble",
+   "in": {
+    "chunks": [
+     [
+      {
+       "index": 1.7,
+       "function": {
+        "name": "f",
+        "arguments": "{}"
+       }
+      }
+     ]
+    ]
+   },
+   "out": [
+    {
+     "id": "call_1",
+     "name": "f",
+     "arguments": "{}"
+    }
+   ]
+  },
+  {
+   "name": "nothing fed gives no calls",
+   "fn": "assemble",
+   "in": {
+    "chunks": []
+   },
+   "out": []
+  },
+  {
+   "name": "fixture: OpenRouter-style stream (Kilo), one call",
+   "fn": "assembleFixture",
+   "in": {
+    "fixture": "kilo-toolcall.sse"
+   },
+   "out": [
+    {
+     "id": "call-6f9164a1-bfd7-4a7b-8ff8-abcb36c7799a",
+     "name": "read_file",
+     "arguments": "{\"path\": \"package.json\"}"
+    }
+   ]
+  },
+  {
+   "name": "fixture: vLLM-style stream (OVH), arguments a few characters at a time",
+   "fn": "assembleFixture",
+   "in": {
+    "fixture": "ovh-toolcall.sse"
+   },
+   "out": [
+    {
+     "id": "chatcmpl-tool-b0a7025c4b477db0",
+     "name": "read_file",
+     "arguments": "{\"path\":\"package.json\"}"
+    }
+   ]
+  },
+  {
+   "name": "fixture: a plain answer has no calls",
+   "fn": "assembleFixture",
+   "in": {
+    "fixture": "kilo-text.sse"
+   },
+   "out": []
+  },
+  {
+   "name": "fixture: reasoning used up the budget, no calls",
+   "fn": "assembleFixture",
+   "in": {
+    "fixture": "kilo-length.sse"
+   },
+   "out": []
+  },
+  {
+   "name": "a plain object",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"path\":\"a.ts\"}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "path": "a.ts"
+    }
+   }
+  },
+  {
+   "name": "an empty string is an empty object",
+   "fn": "parseArgs",
+   "in": {
+    "raw": ""
+   },
+   "out": {
+    "ok": true,
+    "value": {}
+   }
+  },
+  {
+   "name": "only blanks is an empty object",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "  \n\t "
+   },
+   "out": {
+    "ok": true,
+    "value": {}
+   }
+  },
+  {
+   "name": "blanks around the JSON",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "  {\"a\": 1}\n"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": 1
+    }
+   }
+  },
+  {
+   "name": "nested values",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"a\":{\"b\":[1,2.5,-300,true,null]},\"s\":\"x\"}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": {
+      "b": [
+       1,
+       2.5,
+       -300,
+       true,
+       null
+      ]
+     },
+     "s": "x"
+    }
+   }
+  },
+  {
+   "name": "Unicode text",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"text\":\"héllo 🚀 値\"}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "text": "héllo 🚀 値"
+    }
+   }
+  },
+  {
+   "name": "a Markdown fence with a language",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "```json\n{\"a\": 1}\n```"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": 1
+    }
+   }
+  },
+  {
+   "name": "a Markdown fence without a language",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "```\n{\"a\":1}\n```"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": 1
+    }
+   }
+  },
+  {
+   "name": "a fence that was never closed",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "```json\n{\"a\":1}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": 1
+    }
+   }
+  },
+  {
+   "name": "JSON inside a JSON string",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "\"{\\\"path\\\":\\\"a\\\"}\""
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "path": "a"
+    }
+   }
+  },
+  {
+   "name": "cut off inside a string",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"path\": \"src/app.ts\", \"content\": \"hello"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "path": "src/app.ts",
+     "content": "hello"
+    }
+   }
+  },
+  {
+   "name": "cut off after a key",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"path\": \"a\", \"content\""
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "path": "a",
+     "content": null
+    }
+   }
+  },
+  {
+   "name": "a trailing comma",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"a\":1,}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": 1
+    }
+   }
+  },
+  {
+   "name": "single quotes",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{'a': 'b'}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": "b"
+    }
+   }
+  },
+  {
+   "name": "a bare key",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{path: \"x\"}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "path": "x"
+    }
+   }
+  },
+  {
+   "name": "a real line break inside a string",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"a\":\"line1\nline2\"}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": "line1\nline2"
+    }
+   }
+  },
+  {
+   "name": "a backslash that is not an escape is kept",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"re\":\"\\d+\"}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "re": "\\d+"
+    }
+   }
+  },
+  {
+   "name": "single quotes, an escaped quote, a bare key and a trailing comma together",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{'a': 'it\\'s', b: 1,}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": "it's",
+     "b": 1
+    }
+   }
+  },
+  {
+   "name": "pattern backslashes are kept, escaped backslashes are read",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"pattern\": \"\\d+\\.\\w\", \"path\": \"a\\\\b\"}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "pattern": "\\d+\\.\\w",
+     "path": "a\\b"
+    }
+   }
+  },
+  {
+   "name": "cut off inside a \\u escape",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"a\": \"x\\u00"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": "x"
+    }
+   }
+  },
+  {
+   "name": "a real tab and line break inside a string",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"a\": \"tab\there\nline\"}"
+   },
+   "out": {
+    "ok": true,
+    "value": {
+     "a": "tab\there\nline"
+    }
+   }
+  },
+  {
+   "name": "an array is not an object",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "[1,2]"
+   },
+   "out": {
+    "ok": false,
+    "error": "The arguments must be a JSON object, like {\"path\": \"src/app.js\"}."
+   }
+  },
+  {
+   "name": "a number is not an object",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "42"
+   },
+   "out": {
+    "ok": false,
+    "error": "The arguments must be a JSON object, like {\"path\": \"src/app.js\"}."
+   }
+  },
+  {
+   "name": "null is not an object",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "null"
+   },
+   "out": {
+    "ok": false,
+    "error": "The arguments must be a JSON object, like {\"path\": \"src/app.js\"}."
+   }
+  },
+  {
+   "name": "a plain string is not an object",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "\"just text\""
+   },
+   "out": {
+    "ok": false,
+    "error": "The arguments must be a JSON object, like {\"path\": \"src/app.js\"}."
+   }
+  },
+  {
+   "name": "a string holding an array is not an object",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "\"[1,2]\""
+   },
+   "out": {
+    "ok": false,
+    "error": "The arguments must be a JSON object, like {\"path\": \"src/app.js\"}."
+   }
+  },
+  {
+   "name": "words are not JSON",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "not json at all"
+   },
+   "out": {
+    "ok": false,
+    "error": "The arguments are not valid JSON."
+   }
+  },
+  {
+   "name": "two objects in a row are not JSON",
+   "fn": "parseArgs",
+   "in": {
+    "raw": "{\"a\":1}{\"b\":2}"
+   },
+   "out": {
+    "ok": false,
+    "error": "The arguments are not valid JSON."
+   }
+  },
+  {
+   "name": "empty input stays empty",
+   "fn": "repairJson",
+   "in": {
+    "text": ""
+   },
+   "out": {
+    "text": ""
+   }
+  },
+  {
+   "name": "valid JSON is not changed",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\": [1, 2.5, -3e2, true, false, null], \"b\": {\"c\": \"d\\n\\u00e9\"}}"
+   },
+   "out": {
+    "text": "{\"a\": [1, 2.5, -3e2, true, false, null], \"b\": {\"c\": \"d\\n\\u00e9\"}}"
+   }
+  },
+  {
+   "name": "single-quoted strings",
+   "fn": "repairJson",
+   "in": {
+    "text": "{'a': 'b'}"
+   },
+   "out": {
+    "text": "{\"a\": \"b\"}"
+   }
+  },
+  {
+   "name": "a double quote inside a single-quoted string",
+   "fn": "repairJson",
+   "in": {
+    "text": "{'say': 'he said \"hi\"'}"
+   },
+   "out": {
+    "text": "{\"say\": \"he said \\\"hi\\\"\"}"
+   }
+  },
+  {
+   "name": "an escaped single quote",
+   "fn": "repairJson",
+   "in": {
+    "text": "{'it\\'s': 1}"
+   },
+   "out": {
+    "text": "{\"it's\": 1}"
+   }
+  },
+  {
+   "name": "a raw line feed, carriage return and tab inside a string",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":\"x\ny\rz\tw\"}"
+   },
+   "out": {
+    "text": "{\"a\":\"x\\ny\\rz\\tw\"}"
+   }
+  },
+  {
+   "name": "another control character inside a string",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":\"x\u0001y\"}"
+   },
+   "out": {
+    "text": "{\"a\":\"x\\u0001y\"}"
+   }
+  },
+  {
+   "name": "valid escapes are kept",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":\"q\\\"b\\\\s\\/n\\b\\f\\n\\r\\t\\u00e9\"}"
+   },
+   "out": {
+    "text": "{\"a\":\"q\\\"b\\\\s\\/n\\b\\f\\n\\r\\t\\u00e9\"}"
+   }
+  },
+  {
+   "name": "a backslash that is not an escape is doubled",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"re\":\"\\d+\\s\"}"
+   },
+   "out": {
+    "text": "{\"re\":\"\\\\d+\\\\s\"}"
+   }
+  },
+  {
+   "name": "\\u without four hex digits is kept as text",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":\"\\uZZZZ!\"}"
+   },
+   "out": {
+    "text": "{\"a\":\"\\\\uZZZZ!\"}"
+   }
+  },
+  {
+   "name": "\\u cut off by the end is dropped",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":\"x\\u12"
+   },
+   "out": {
+    "text": "{\"a\":\"x\"}"
+   }
+  },
+  {
+   "name": "a backslash as the last character is dropped",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":\"x\\"
+   },
+   "out": {
+    "text": "{\"a\":\"x\"}"
+   }
+  },
+  {
+   "name": "a string cut off by the end is closed",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":\"hel"
+   },
+   "out": {
+    "text": "{\"a\":\"hel\"}"
+   }
+  },
+  {
+   "name": "a top-level string cut off",
+   "fn": "repairJson",
+   "in": {
+    "text": "\"abc"
+   },
+   "out": {
+    "text": "\"abc\""
+   }
+  },
+  {
+   "name": "text inside a finished string is never changed",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":\"{[,:}]' tru nul 12.\",\"b\":"
+   },
+   "out": {
+    "text": "{\"a\":\"{[,:}]' tru nul 12.\",\"b\":null}"
+   }
+  },
+  {
+   "name": "bare keys are quoted",
+   "fn": "repairJson",
+   "in": {
+    "text": "{path: \"x\", n: 1}"
+   },
+   "out": {
+    "text": "{\"path\": \"x\", \"n\": 1}"
+   }
+  },
+  {
+   "name": "a cut-off true",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":tr"
+   },
+   "out": {
+    "text": "{\"a\":true}"
+   }
+  },
+  {
+   "name": "a cut-off false, capital letter",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":F"
+   },
+   "out": {
+    "text": "{\"a\":false}"
+   }
+  },
+  {
+   "name": "a cut-off null",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":nul"
+   },
+   "out": {
+    "text": "{\"a\":null}"
+   }
+  },
+  {
+   "name": "one-letter words in an array",
+   "fn": "repairJson",
+   "in": {
+    "text": "[t, f, n]"
+   },
+   "out": {
+    "text": "[true, false, null]"
+   }
+  },
+  {
+   "name": "True is true, None is a string",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\": True, \"b\": None}"
+   },
+   "out": {
+    "text": "{\"a\": true, \"b\": \"None\"}"
+   }
+  },
+  {
+   "name": "a number cut off after the point",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":12."
+   },
+   "out": {
+    "text": "{\"a\":12}"
+   }
+  },
+  {
+   "name": "a number cut off after the exponent letter",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":3e"
+   },
+   "out": {
+    "text": "{\"a\":3}"
+   }
+  },
+  {
+   "name": "a number cut off after the exponent sign",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":1.5e+"
+   },
+   "out": {
+    "text": "{\"a\":1.5}"
+   }
+  },
+  {
+   "name": "a lone minus is 0",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":-"
+   },
+   "out": {
+    "text": "{\"a\":0}"
+   }
+  },
+  {
+   "name": "a number with no valid start is 0",
+   "fn": "repairJson",
+   "in": {
+    "text": "[1, 2., .5]"
+   },
+   "out": {
+    "text": "[1, 2, 0]"
+   }
+  },
+  {
+   "name": "any other bare word becomes a string",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\": hello}"
+   },
+   "out": {
+    "text": "{\"a\": \"hello\"}"
+   }
+  },
+  {
+   "name": "bare words in an array",
+   "fn": "repairJson",
+   "in": {
+    "text": "[abc, d-e]"
+   },
+   "out": {
+    "text": "[\"abc\", \"d-e\"]"
+   }
+  },
+  {
+   "name": "a trailing comma in an object",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":1,}"
+   },
+   "out": {
+    "text": "{\"a\":1}"
+   }
+  },
+  {
+   "name": "a trailing comma in an array",
+   "fn": "repairJson",
+   "in": {
+    "text": "[1,2,]"
+   },
+   "out": {
+    "text": "[1,2]"
+   }
+  },
+  {
+   "name": "a trailing comma at the end of the input",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":1,"
+   },
+   "out": {
+    "text": "{\"a\":1}"
+   }
+  },
+  {
+   "name": "a trailing comma and blanks at the end",
+   "fn": "repairJson",
+   "in": {
+    "text": "[1, 2,\n"
+   },
+   "out": {
+    "text": "[1, 2\n]"
+   }
+  },
+  {
+   "name": "a doubled comma",
+   "fn": "repairJson",
+   "in": {
+    "text": "[1,,2]"
+   },
+   "out": {
+    "text": "[1,2]"
+   }
+  },
+  {
+   "name": "a leading comma",
+   "fn": "repairJson",
+   "in": {
+    "text": "[,1]"
+   },
+   "out": {
+    "text": "[1]"
+   }
+  },
+  {
+   "name": "a leading comma in an object",
+   "fn": "repairJson",
+   "in": {
+    "text": "{,\"a\":1}"
+   },
+   "out": {
+    "text": "{\"a\":1}"
+   }
+  },
+  {
+   "name": "a doubled colon",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\"::1}"
+   },
+   "out": {
+    "text": "{\"a\":1}"
+   }
+  },
+  {
+   "name": "a closer with nothing open is dropped",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":1}}"
+   },
+   "out": {
+    "text": "{\"a\":1}"
+   }
+  },
+  {
+   "name": "a closer before anything is dropped",
+   "fn": "repairJson",
+   "in": {
+    "text": "]{\"a\":1}"
+   },
+   "out": {
+    "text": "{\"a\":1}"
+   }
+  },
+  {
+   "name": "a wrong closer closes the innermost container",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":[1,2}"
+   },
+   "out": {
+    "text": "{\"a\":[1,2]}"
+   }
+  },
+  {
+   "name": "a wrong closer on an object",
+   "fn": "repairJson",
+   "in": {
+    "text": "[{\"a\":1]"
+   },
+   "out": {
+    "text": "[{\"a\":1}]"
+   }
+  },
+  {
+   "name": "a key with no colon gets null",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\"}"
+   },
+   "out": {
+    "text": "{\"a\":null}"
+   }
+  },
+  {
+   "name": "a key with no colon at the end",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":1,\"b\""
+   },
+   "out": {
+    "text": "{\"a\":1,\"b\":null}"
+   }
+  },
+  {
+   "name": "a key cut off inside its name",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":1,\"conte"
+   },
+   "out": {
+    "text": "{\"a\":1,\"conte\":null}"
+   }
+  },
+  {
+   "name": "a key with a colon and no value",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":}"
+   },
+   "out": {
+    "text": "{\"a\":null}"
+   }
+  },
+  {
+   "name": "a key with a colon at the end",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":"
+   },
+   "out": {
+    "text": "{\"a\":null}"
+   }
+  },
+  {
+   "name": "every open container is closed, innermost first",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":{\"b\":[1,{\"c\":\"d"
+   },
+   "out": {
+    "text": "{\"a\":{\"b\":[1,{\"c\":\"d\"}]}}"
+   }
+  },
+  {
+   "name": "nested arrays cut off",
+   "fn": "repairJson",
+   "in": {
+    "text": "[1,[2,[3"
+   },
+   "out": {
+    "text": "[1,[2,[3]]]"
+   }
+  },
+  {
+   "name": "only an opening brace",
+   "fn": "repairJson",
+   "in": {
+    "text": "{"
+   },
+   "out": {
+    "text": "{}"
+   }
+  },
+  {
+   "name": "only an opening bracket",
+   "fn": "repairJson",
+   "in": {
+    "text": "["
+   },
+   "out": {
+    "text": "[]"
+   }
+  },
+  {
+   "name": "blanks are kept",
+   "fn": "repairJson",
+   "in": {
+    "text": "{ \"a\" : 1 ,\n \"b\" : 2 "
+   },
+   "out": {
+    "text": "{ \"a\" : 1 ,\n \"b\" : 2 }"
+   }
+  },
+  {
+   "name": "an empty object and array are not changed",
+   "fn": "repairJson",
+   "in": {
+    "text": "{\"a\":{},\"b\":[]}"
+   },
+   "out": {
+    "text": "{\"a\":{},\"b\":[]}"
+   }
+  }
+ ]
+}

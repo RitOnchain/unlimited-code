@@ -1,0 +1,886 @@
+{
+ "module": "sse",
+ "cases": [
+  {
+   "name": "one event, LF",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: hello\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "hello"
+     }
+    ]
+   }
+  },
+  {
+   "name": "two events",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\n\ndata: b\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a"
+     },
+     {
+      "event": "message",
+      "data": "b"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CRLF line ends",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\r\n\r\ndata: b\r\n\r\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a"
+     },
+     {
+      "event": "message",
+      "data": "b"
+     }
+    ]
+   }
+  },
+  {
+   "name": "CR line ends",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\r\rdata: b\r\r"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a"
+     },
+     {
+      "event": "message",
+      "data": "b"
+     }
+    ]
+   }
+  },
+  {
+   "name": "mixed line ends",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\r\n\ndata: b\n\r\ndata: c\r\r\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a"
+     },
+     {
+      "event": "message",
+      "data": "b"
+     },
+     {
+      "event": "message",
+      "data": "c"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a CRLF split between two chunks is one line end",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\r",
+     "\n\r",
+     "\ndata: b\r\n",
+     "\r\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a"
+     },
+     {
+      "event": "message",
+      "data": "b"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a CR at the end of a chunk, then another line",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\r",
+     "data: b\r",
+     "\r"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a\nb"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a CR, an empty chunk, then the LF",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\r",
+     "",
+     "\ndata: b\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a\nb"
+     }
+    ]
+   }
+  },
+  {
+   "name": "chunks cut inside the field name and the value",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "da",
+     "ta",
+     ": he",
+     "llo",
+     "\n",
+     "\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "hello"
+     }
+    ]
+   }
+  },
+  {
+   "name": "many empty lines between events",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\n\n\n\n\ndata: b\n\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a"
+     },
+     {
+      "event": "message",
+      "data": "b"
+     }
+    ]
+   }
+  },
+  {
+   "name": "only empty lines",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "\n\n\r\n\r"
+    ]
+   },
+   "out": {
+    "events": []
+   }
+  },
+  {
+   "name": "an empty stream",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     ""
+    ]
+   },
+   "out": {
+    "events": []
+   }
+  },
+  {
+   "name": "no chunks at all",
+   "fn": "parse",
+   "in": {
+    "chunks": []
+   },
+   "out": {
+    "events": []
+   }
+  },
+  {
+   "name": "a comment line is ignored",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     ": keep-alive\n\ndata: x\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "x"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a comment between data lines",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\n: note\n:\ndata: b\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a\nb"
+     }
+    ]
+   }
+  },
+  {
+   "name": "data lines join with a line feed",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: line1\ndata: line2\ndata:\ndata: line4\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "line1\nline2\n\nline4"
+     }
+    ]
+   }
+  },
+  {
+   "name": "event sets the name for one event",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "event: ping\ndata: 1\n\ndata: 2\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "ping",
+      "data": "1"
+     },
+     {
+      "event": "message",
+      "data": "2"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an event name with no data is dropped at the empty line",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "event: lost\n\ndata: x\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "x"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the last event line wins",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "event: a\nevent: b\ndata: x\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "b",
+      "data": "x"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an empty event name means message",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "event:\ndata: x\n\nevent\ndata: y\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "x"
+     },
+     {
+      "event": "message",
+      "data": "y"
+     }
+    ]
+   }
+  },
+  {
+   "name": "only one space after the colon is dropped",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data:  two\n\ndata:none\n\ndata:\tTab\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": " two"
+     },
+     {
+      "event": "message",
+      "data": "none"
+     },
+     {
+      "event": "message",
+      "data": "\tTab"
+     }
+    ]
+   }
+  },
+  {
+   "name": "trailing spaces are kept",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: x  \n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "x  "
+     }
+    ]
+   }
+  },
+  {
+   "name": "a line with no colon is a field with an empty value",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "an empty data line still makes an event",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data:\n\ndata: \n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": ""
+     },
+     {
+      "event": "message",
+      "data": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "other fields are ignored",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "id: 7\nretry: 1000\nfoo: bar\ndata: x\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "x"
+     }
+    ]
+   }
+  },
+  {
+   "name": "colons inside the value are kept",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a: b: c\n\ndata: {\"k\":\"v: w\"}\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a: b: c"
+     },
+     {
+      "event": "message",
+      "data": "{\"k\":\"v: w\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "field names are case-sensitive",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "Data: x\n\nDATA: y\n\n"
+    ]
+   },
+   "out": {
+    "events": []
+   }
+  },
+  {
+   "name": "a space before the field name makes another field",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     " data: x\n\n"
+    ]
+   },
+   "out": {
+    "events": []
+   }
+  },
+  {
+   "name": "Unicode data",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: 名前 🚀 é\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "名前 🚀 é"
+     }
+    ]
+   }
+  },
+  {
+   "name": "the end marker is an ordinary event",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: [DONE]\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "[DONE]"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a JSON chunk",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "{\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "flush gives an event whose last line had no line end",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: tail"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "tail"
+     }
+    ]
+   }
+  },
+  {
+   "name": "flush gives an event that had no empty line after it",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\ndata: b\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a\nb"
+     }
+    ]
+   }
+  },
+  {
+   "name": "flush after a complete stream gives nothing more",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "data: a\n\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a"
+     }
+    ]
+   }
+  },
+  {
+   "name": "flush with only an event name gives nothing",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "event: x\n"
+    ]
+   },
+   "out": {
+    "events": []
+   }
+  },
+  {
+   "name": "flush with a half comment gives nothing",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     ": half a comm"
+    ]
+   },
+   "out": {
+    "events": []
+   }
+  },
+  {
+   "name": "before flush: a line with no line end is not an event yet",
+   "fn": "parseNoFlush",
+   "in": {
+    "chunks": [
+     "data: tail"
+    ]
+   },
+   "out": {
+    "events": []
+   }
+  },
+  {
+   "name": "before flush: an event with no empty line after it is not given yet",
+   "fn": "parseNoFlush",
+   "in": {
+    "chunks": [
+     "data: a\ndata: b\n"
+    ]
+   },
+   "out": {
+    "events": []
+   }
+  },
+  {
+   "name": "before flush: complete events are given as they arrive",
+   "fn": "parseNoFlush",
+   "in": {
+    "chunks": [
+     "data: a\n\ndata: b",
+     "\n\ndata: c\n"
+    ]
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "a"
+     },
+     {
+      "event": "message",
+      "data": "b"
+     }
+    ]
+   }
+  },
+  {
+   "name": "fixture: kilo-text.sse (6 events)",
+   "fn": "fixture",
+   "in": {
+    "fixture": "kilo-text.sse"
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"Simple greeting.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Simple greeting.\",\"format\":\"unknown\",\"index\":0}]},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hello\"},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\" world\"},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{},\"logprobs\":null,\"finish_reason\":\"stop\"}],\"system_fingerprint\":\"fp_a3tg30616s\",\"usage\":{\"prompt_tokens\":22,\"completion_tokens\":9,\"total_tokens\":31,\"cost\":0,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0,\"upstream_inference_prompt_cost\":0,\"upstream_inference_completions_cost\":0},\"completion_tokens_details\":{\"reasoning_tokens\":26,\"image_tokens\":0},\"cache_creation_input_tokens\":0}}"
+     },
+     {
+      "event": "message",
+      "data": "[DONE]"
+     }
+    ]
+   }
+  },
+  {
+   "name": "fixture: kilo-length.sse (6 events)",
+   "fn": "fixture",
+   "in": {
+    "fixture": "kilo-length.sse"
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"Here\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"Here\",\"format\":\"unknown\",\"index\":0}]},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"'s a thinking\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"'s a thinking\",\"format\":\"unknown\",\"index\":0}]},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\" process that never ends\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\" process that never ends\",\"format\":\"unknown\",\"index\":0}]},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{},\"logprobs\":null,\"finish_reason\":\"length\"}],\"system_fingerprint\":\"fp_a3tg30616s\",\"usage\":{\"prompt_tokens\":22,\"completion_tokens\":60,\"total_tokens\":82,\"cost\":0,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0,\"upstream_inference_prompt_cost\":0,\"upstream_inference_completions_cost\":0},\"completion_tokens_details\":{\"reasoning_tokens\":26,\"image_tokens\":0},\"cache_creation_input_tokens\":0}}"
+     },
+     {
+      "event": "message",
+      "data": "[DONE]"
+     }
+    ]
+   }
+  },
+  {
+   "name": "fixture: kilo-toolcall.sse (8 events)",
+   "fn": "fixture",
+   "in": {
+    "fixture": "kilo-toolcall.sse"
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"The user is\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user is\",\"format\":\"unknown\",\"index\":0}]},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\" asking for the project name.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\" asking for the project name.\",\"format\":\"unknown\",\"index\":0}]},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\" I should read package.json.\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\" I should read package.json.\",\"format\":\"unknown\",\"index\":0}]},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-6f9164a1-bfd7-4a7b-8ff8-abcb36c7799a\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"path\\\": \\\"package.json\\\"}\"}}]},\"logprobs\":null,\"finish_reason\":null}],\"system_fingerprint\":\"fp_a3tg30616s\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"01a2a6a3-03f7-7692-974a-2d2124e79ac0\",\"object\":\"chat.completion.chunk\",\"created\":1798092033,\"model\":\"reflection/beam-contributor\",\"choices\":[{\"index\":0,\"delta\":{},\"logprobs\":null,\"finish_reason\":\"tool_calls\"}],\"system_fingerprint\":\"fp_a3tg30616s\",\"usage\":{\"prompt_tokens\":107,\"completion_tokens\":40,\"total_tokens\":147,\"cost\":0,\"is_byok\":false,\"prompt_tokens_details\":{\"cached_tokens\":0,\"audio_tokens\":0,\"video_tokens\":0},\"cost_details\":{\"upstream_inference_cost\":0,\"upstream_inference_prompt_cost\":0,\"upstream_inference_completions_cost\":0},\"completion_tokens_details\":{\"reasoning_tokens\":26,\"image_tokens\":0},\"cache_creation_input_tokens\":0}}"
+     },
+     {
+      "event": "message",
+      "data": "[DONE]"
+     }
+    ]
+   }
+  },
+  {
+   "name": "fixture: ovh-toolcall.sse (18 events)",
+   "fn": "fixture",
+   "in": {
+    "fixture": "ovh-toolcall.sse"
+   },
+   "out": {
+    "events": [
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"reasoning\":\"We\"}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"reasoning\":\" need\"}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"reasoning\":\" to\"}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"reasoning\":\" read\"}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"reasoning\":\" package\"}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"reasoning\":\".json\"}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"reasoning\":\".\"}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"chatcmpl-tool-b0a7025c4b477db0\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"\"}}]}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"path\"}}]}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"package\"}}]}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\".json\"}}]}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"}\"}}]}}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\"},\"finish_reason\":\"tool_calls\"}],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"object\":\"chat.completion.chunk\"}"
+     },
+     {
+      "event": "message",
+      "data": "{\"id\":\"chatcmpl-req_01MAKADE0GBHQBKZVJDGYHWXBG\",\"choices\":[],\"created\":1798092273,\"model\":\"gpt-oss-20b\",\"system_fingerprint\":\"shadow-c3299ba76e7f\",\"object\":\"chat.completion.chunk\",\"usage\":{\"prompt_tokens\":133,\"completion_tokens\":56,\"total_tokens\":189,\"prompt_tokens_details\":{\"cached_tokens\":64},\"completion_tokens_details\":{\"reasoning_tokens\":31}}}"
+     },
+     {
+      "event": "message",
+      "data": "[DONE]"
+     }
+    ]
+   }
+  }
+ ]
+}

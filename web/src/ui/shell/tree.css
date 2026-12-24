@@ -1,0 +1,199 @@
+/* The file tree, and the row styles the search and changes lists share with it. */
+.tree {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.tree-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+  padding: 0 var(--s-1) 0 var(--s-3);
+}
+.tree-tools-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.tree-tools .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.tree-list {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  outline: none;
+}
+.tree-sizer {
+  position: relative;
+}
+.tree-window {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--tree-row-h, 28px);
+  padding-right: var(--s-1);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  white-space: nowrap;
+}
+.tree-row:hover {
+  background: var(--bg-2);
+}
+.tree-row.is-active {
+  background: var(--bg-3);
+}
+.tree-list:focus-visible .tree-row.is-cursor {
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.tree-twist {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  color: var(--text-3);
+}
+.tree-glyph {
+  flex: none;
+  color: var(--text-3);
+}
+.tree-glyph.tint-folder {
+  color: var(--text-2);
+}
+.tree-glyph.tint-script,
+.tree-glyph.tint-data {
+  color: var(--warn);
+}
+.tree-glyph.tint-typed,
+.tree-glyph.tint-style {
+  color: var(--info);
+}
+.tree-glyph.tint-web {
+  color: var(--accent);
+}
+.tree-glyph.tint-image,
+.tree-glyph.tint-shell {
+  color: var(--ok);
+}
+.tree-glyph.tint-doc {
+  color: var(--text-2);
+}
+.tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tree-row.is-ghost .tree-name {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+.tree-pin {
+  flex: none;
+  color: var(--text-2);
+}
+.tree-mark {
+  flex: none;
+  width: 16px;
+  text-align: center;
+  font: 700 11px/1 var(--font-mono);
+}
+.tree-mark.added {
+  color: var(--shell-ok);
+}
+.tree-mark.modified {
+  color: var(--shell-accent);
+}
+.tree-mark.deleted {
+  color: var(--shell-err);
+}
+.tree-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* the "more" button of a row: there for the pointer, for the keyboard cursor, and always on touch */
+.tree-more {
+  flex: none;
+  display: inline-flex;
+  visibility: hidden;
+}
+.tree-row:hover .tree-more,
+.tree-row.is-cursor .tree-more,
+.tree-row:has(.menu-trigger[aria-expanded='true']) .tree-more {
+  visibility: visible;
+}
+.tree-more .menu-trigger {
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-s);
+  color: var(--text-2);
+}
+.tree-more .menu-trigger:hover,
+.tree-more .menu-trigger[aria-expanded='true'] {
+  background: var(--bg-3);
+  color: var(--text);
+}
+/* pinned to the window by FileTree.placeMenu, so the scrolling list cannot cut it off */
+.tree-row .tree-more .menu-list {
+  position: fixed;
+  top: var(--menu-top, auto);
+  bottom: var(--menu-bottom, auto);
+  right: var(--menu-right, 8px);
+  left: auto;
+  max-height: var(--menu-max, 60dvh);
+  cursor: default;
+}
+
+@media (pointer: coarse) {
+  .tree-tools {
+    min-height: var(--tap);
+    padding-right: 0;
+  }
+  .tree-tools .icon-btn {
+    width: var(--tap);
+    height: var(--tap);
+  }
+  .tree-row {
+    gap: var(--s-2);
+    padding-right: 0;
+    font-size: 15px;
+  }
+  .tree-row:hover {
+    background: none;
+  }
+  .tree-row.is-active {
+    background: var(--bg-3);
+  }
+  .tree-more {
+    visibility: visible;
+  }
+  .tree-more .menu-trigger {
+    width: var(--tap);
+    height: var(--tap);
+  }
+}

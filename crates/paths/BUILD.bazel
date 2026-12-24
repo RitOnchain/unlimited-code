@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Project paths, globs, ignore rules, binary checks and the search inside one file: the
+# Rattle side of web/src/engine/paths.ts and search.ts. The string helpers of text.ts
+# live in crates/edit.
+rattle_library(
+    name = "uc_paths",
+    deps = [
+        "@rattle//library/std",
+        "//crates/edit:uc_edit",
+    ],
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,211 @@
+//! Tests for the JSON reader and writer. `bazel test //crates/json:uc_json_test` runs them.
+
+#![dialect(Rust)]
+
+use super::*;
+
+/// Parses text that the test expects to be valid.
+fn read(text: &str) -> Value {
+    match parse(text) {
+        Ok(v) => v,
+        Err(_) => panic!("the text should parse"),
+    }
+}
+
+fn refused(text: &str) -> bool {
+    parse(text).is_err()
+}
+
+/// The string that a JSON string literal stands for, or "<error>".
+fn text_of(literal: &str) -> String {
+    match parse(literal) {
+        Ok(v) => match v.as_str() {
+            Some(s) => String::from(s),
+            None => String::from("<error>"),
+        },
+        Err(_) => String::from("<error>"),
+    }
+}
+
+fn number_of(text: &str) -> f64 {
+    match parse(text) {
+        Ok(v) => match v.as_f64() {
+            Some(n) => n,
+            None => f64::NAN,
+        },
+        Err(_) => f64::NAN,
+    }
+}
+
+/// `count` opening brackets, a zero, and `count` closing brackets.
+fn nested(count: usize) -> String {
+    let mut s = String::new();
+    let mut k: usize = 0;
+    while k < count {
+        s.push('[');
+        k += 1;
+    }
+    s.push('0');
+    k = 0;
+    while k < count {
+        s.push(']');
+        k += 1;
+    }
+    s
+}
+
+#[test]
+fn reads_every_kind_of_value() {
+    let v = read(" {\"a\":[1,2.5,-3e2],\"b\":\"x\",\"c\":null,\"d\":true,\"e\":false,\"f\":{}} ");
+    let a = v.get("a").unwrap().as_arr().unwrap();
+    assert!(a.len() == 3);
+    assert!(a[0].as_f64().unwrap() == 1.0);
+    assert!(a[1].as_f64().unwrap() == 2.5);
+    assert!(a[2].as_f64().unwrap() == -300.0);
+    assert!(v.get("b").unwrap().as_str().unwrap() == "x");
+    assert!(v.get("c").unwrap().is_null());
+    assert!(v.get("d").unwrap().as_bool().unwrap());
+    assert!(!v.get("e").unwrap().as_bool().unwrap());
+    assert!(v.get("f").unwrap().as_obj().unwrap().len() == 0);
+    assert!(v.get("missing").is_none());
+    assert!(read("[]").as_arr().unwrap().len() == 0);
+    assert!(read("\"\"").as_str().unwrap() == "");
+}
+
+#[test]
+fn keeps_member_order_and_the_last_duplicate() {
+    let v = read("{\"b\":1,\"a\":2,\"b\":3}");
+    let members = v.as_obj().unwrap();
+    assert!(members.len() == 3);
+    assert!(members[0].0 == "b" && members[1].0 == "a");
+    assert!(v.get("b").unwrap().as_f64().unwrap() == 3.0);
+    assert!(v.num("a") == 2.0);
+    assert!(v.num("zz").is_nan());
+}
+
+#[test]
+fn decodes_escapes() {
+    assert!(text_of("\"a\\\"b\\\\c\\/d\"") == "a\"b\\c/d");
+    assert!(text_of("\"\\b\\f\\n\\r\\t\"") == "\u{8}\u{c}\n\r\t");
+    assert!(text_of("\"x\\u00e9\\u0041\\u00E9\"") == "x\u{e9}A\u{e9}");
+    assert!(text_of("\"caf\u{e9} \u{1F600}\"") == "caf\u{e9} \u{1F600}");
+}
+
+#[test]
+fn decodes_surrogate_pairs() {
+    assert!(text_of("\"\\ud83d\\ude00\"") == "\u{1F600}");
+    assert!(text_of("\"a\\uD83D\\uDE00b\"") == "a\u{1F600}b");
+    // A surrogate with no partner becomes U+FFFD and the text after it is kept.
+    assert!(text_of("\"\\ud83d\"") == "\u{FFFD}");
+    assert!(text_of("\"\\ude00x\"") == "\u{FFFD}x");
+    assert!(text_of("\"\\ud83d\\u0041\"") == "\u{FFFD}A");
+    assert!(text_of("\"\\ud83dx\"") == "\u{FFFD}x");
+}
+
+#[test]
+fn refuses_bad_strings() {
+    assert!(refused("\"abc"));
+    assert!(refused("\"a\\x\""));
+    assert!(refused("\"a\\u12\""));
+    assert!(refused("\"a\\u12g4\""));
+    assert!(refused("\"a\\"));
+    assert!(refused("\"line\nbreak\""));
+    assert!(refused("\"\\ud83d\\uzzzz\""));
+}
+
+#[test]
+fn numbers_follow_the_grammar() {
+    assert!(number_of("0") == 0.0);
+    assert!(number_of("-0") == 0.0);
+    assert!(number_of("10") == 10.0);
+    assert!(number_of("1.5") == 1.5);
+    assert!(number_of("1e5") == 100000.0);
+    assert!(number_of("1E+5") == 100000.0);
+    assert!(number_of("25e-1") == 2.5);
+    assert!(number_of("-0.5e1") == -5.0);
+    assert!(number_of("1798092033000") == 1798092033000.0);
+    assert!(refused("01"));
+    assert!(refused("1."));
+    assert!(refused(".5"));
+    assert!(refused("+1"));
+    assert!(refused("-"));
+    assert!(refused("1e"));
+    assert!(refused("1e+"));
+    assert!(refused("0x10"));
+    assert!(refused("NaN"));
+    assert!(refused("Infinity"));
+    assert!(refused("1e999"));
+}
+
+#[test]
+fn refuses_text_that_is_not_one_value() {
+    assert!(refused(""));
+    assert!(refused("   "));
+    assert!(refused("[1,]"));
+    assert!(refused("{\"a\":1,}"));
+    assert!(refused("{\"a\" 1}"));
+    assert!(refused("{a:1}"));
+    assert!(refused("[1] x"));
+    assert!(refused("[1"));
+    assert!(refused("tru"));
+    assert!(refused("nulll"));
+    assert!(refused("'a'"));
+}
+
+#[test]
+fn limits_nesting() {
+    assert!(parse(nested(MAX_DEPTH).as_str()).is_ok());
+    assert!(refused(nested(MAX_DEPTH + 1).as_str()));
+    assert!(refused(nested(5000).as_str()));
+}
+
+#[test]
+fn writes_strings_as_json_stringify_does() {
+    assert!(escape("plain") == "plain");
+    assert!(escape("a\"b\\c") == "a\\\"b\\\\c");
+    assert!(escape("\n\r\t\u{8}\u{c}") == "\\n\\r\\t\\b\\f");
+    assert!(escape("\u{0}\u{1}\u{1f}") == "\\u0000\\u0001\\u001f");
+    // Nothing else is escaped: not '<', not '/', not DEL, not text outside ASCII.
+    assert!(escape("</script> \u{7f} caf\u{e9} \u{1F600}") == "</script> \u{7f} caf\u{e9} \u{1F600}");
+    assert!(quote("a\"b") == "\"a\\\"b\"");
+}
+
+#[test]
+fn writes_numbers() {
+    assert!(num(1.0) == "1");
+    assert!(num(2.5) == "2.5");
+    assert!(num(-300.0) == "-300");
+    assert!(num(0.0) == "0");
+    assert!(num(-0.0) == "0");
+    assert!(num(1798092033000.0) == "1798092033000");
+    assert!(num(f64::NAN) == "null");
+    assert!(num(f64::INFINITY) == "null");
+}
+
+#[test]
+fn writes_back_what_it_read() {
+    let text = "{\"a\":[1,2.5,-300],\"b\":\"x\u{e9}\\n\\u0001\",\"c\":null,\"d\":true,\"e\":{\"f\":[]}}";
+    assert!(stringify(&read(text)) == text);
+    let mut out = String::from("x=");
+    write(&read("[ 1 , \"a\" ]"), &mut out);
+    assert!(out == "x=[1,\"a\"]");
+}
+
+#[test]
+fn whole_numbers_come_out_as_counts() {
+    assert!(read("200").as_usize() == Some(200usize));
+    assert!(read("0").as_usize() == Some(0usize));
+    assert!(read("9007199254740991").as_usize() == Some(9007199254740991usize));
+    assert!(read("1.5").as_usize().is_none());
+    assert!(read("-1").as_usize().is_none());
+    assert!(read("9007199254740993").as_usize().is_none());
+    assert!(read("\"7\"").as_usize().is_none());
+}
+
+#[test]
+fn copies_are_equal() {
+    let a = read("{\"a\":[1,{\"b\":\"c\"}],\"d\":null}");
+    let b = a.clone();
+    assert!(a == b);
+    assert!(a != read("{\"a\":[1,{\"b\":\"x\"}],\"d\":null}"));
+}

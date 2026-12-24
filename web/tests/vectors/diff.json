@@ -1,0 +1,1372 @@
+{
+ "module": "diff",
+ "cases": [
+  {
+   "name": "identical texts",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\n",
+    "b": "a\nb\n"
+   },
+   "out": []
+  },
+  {
+   "name": "both empty",
+   "fn": "diffLines",
+   "in": {
+    "a": "",
+    "b": ""
+   },
+   "out": []
+  },
+  {
+   "name": "a final newline is not a line",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb",
+    "b": "a\nb\n"
+   },
+   "out": []
+  },
+  {
+   "name": "CRLF and LF texts with the same lines",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\r\nb\r\n",
+    "b": "a\nb\n"
+   },
+   "out": []
+  },
+  {
+   "name": "one empty line against no text",
+   "fn": "diffLines",
+   "in": {
+    "a": "\n",
+    "b": ""
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 1,
+     "newStart": 0,
+     "newLines": 0,
+     "lines": [
+      "-"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "only additions: into an empty text",
+   "fn": "diffLines",
+   "in": {
+    "a": "",
+    "b": "x\ny\n"
+   },
+   "out": [
+    {
+     "oldStart": 0,
+     "oldLines": 0,
+     "newStart": 1,
+     "newLines": 2,
+     "lines": [
+      "+x",
+      "+y"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "only deletions: down to an empty text",
+   "fn": "diffLines",
+   "in": {
+    "a": "x\ny\n",
+    "b": ""
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 2,
+     "newStart": 0,
+     "newLines": 0,
+     "lines": [
+      "-x",
+      "-y"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "append at the end",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\n",
+    "b": "a\nb\nc\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 2,
+     "newStart": 1,
+     "newLines": 3,
+     "lines": [
+      " a",
+      " b",
+      "+c"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "insert at the top",
+   "fn": "diffLines",
+   "in": {
+    "a": "b\nc\n",
+    "b": "a\nb\nc\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 2,
+     "newStart": 1,
+     "newLines": 3,
+     "lines": [
+      "+a",
+      " b",
+      " c"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "delete in the middle",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\nc\n",
+    "b": "a\nc\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 3,
+     "newStart": 1,
+     "newLines": 2,
+     "lines": [
+      " a",
+      "-b",
+      " c"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "insert among equal lines goes after them",
+   "fn": "diffLines",
+   "in": {
+    "a": "x\nx\n",
+    "b": "x\nx\nx\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 2,
+     "newStart": 1,
+     "newLines": 3,
+     "lines": [
+      " x",
+      " x",
+      "+x"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "delete among equal lines takes the last one",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\na\na\n",
+    "b": "a\na\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 3,
+     "newStart": 1,
+     "newLines": 2,
+     "lines": [
+      " a",
+      " a",
+      "-a"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "one of two empty lines removed",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\n\n\nb\n",
+    "b": "a\n\nb\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 4,
+     "newStart": 1,
+     "newLines": 3,
+     "lines": [
+      " a",
+      " ",
+      "-",
+      " b"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "change in the middle, three lines of context",
+   "fn": "diffLines",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\n",
+    "b": "l1\nl2\nl3\nL4\nl5\nl6\nl7\nl8\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 7,
+     "newStart": 1,
+     "newLines": 7,
+     "lines": [
+      " l1",
+      " l2",
+      " l3",
+      "-l4",
+      "+L4",
+      " l5",
+      " l6",
+      " l7"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "change at the first line",
+   "fn": "diffLines",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\n",
+    "b": "L1\nl2\nl3\nl4\nl5\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 4,
+     "newStart": 1,
+     "newLines": 4,
+     "lines": [
+      "-l1",
+      "+L1",
+      " l2",
+      " l3",
+      " l4"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "change at the last line",
+   "fn": "diffLines",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\n",
+    "b": "l1\nl2\nl3\nl4\nL5\n"
+   },
+   "out": [
+    {
+     "oldStart": 2,
+     "oldLines": 4,
+     "newStart": 2,
+     "newLines": 4,
+     "lines": [
+      " l2",
+      " l3",
+      " l4",
+      "-l5",
+      "+L5"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "changes at both ends make two hunks",
+   "fn": "diffLines",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n",
+    "b": "L1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nL12\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 4,
+     "newStart": 1,
+     "newLines": 4,
+     "lines": [
+      "-l1",
+      "+L1",
+      " l2",
+      " l3",
+      " l4"
+     ]
+    },
+    {
+     "oldStart": 9,
+     "oldLines": 4,
+     "newStart": 9,
+     "newLines": 4,
+     "lines": [
+      " l9",
+      " l10",
+      " l11",
+      "-l12",
+      "+L12"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "hunks merge when their context touches (6 lines between)",
+   "fn": "diffLines",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n",
+    "b": "l1\nL2\nl3\nl4\nl5\nl6\nl7\nl8\nL9\nl10\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 10,
+     "newStart": 1,
+     "newLines": 10,
+     "lines": [
+      " l1",
+      "-l2",
+      "+L2",
+      " l3",
+      " l4",
+      " l5",
+      " l6",
+      " l7",
+      " l8",
+      "-l9",
+      "+L9",
+      " l10"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "hunks stay apart with 7 lines between",
+   "fn": "diffLines",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\n",
+    "b": "l1\nL2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nL10\nl11\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 5,
+     "newStart": 1,
+     "newLines": 5,
+     "lines": [
+      " l1",
+      "-l2",
+      "+L2",
+      " l3",
+      " l4",
+      " l5"
+     ]
+    },
+    {
+     "oldStart": 7,
+     "oldLines": 5,
+     "newStart": 7,
+     "newLines": 5,
+     "lines": [
+      " l7",
+      " l8",
+      " l9",
+      "-l10",
+      "+L10",
+      " l11"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "deletions come before insertions inside a change",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\nc\n",
+    "b": "x\ny\nz\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 3,
+     "newStart": 1,
+     "newLines": 3,
+     "lines": [
+      "-a",
+      "-b",
+      "-c",
+      "+x",
+      "+y",
+      "+z"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "two lines replaced by two",
+   "fn": "diffLines",
+   "in": {
+    "a": "1\n2\n3\n4\n",
+    "b": "1\nA\nB\n4\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 4,
+     "newStart": 1,
+     "newLines": 4,
+     "lines": [
+      " 1",
+      "-2",
+      "-3",
+      "+A",
+      "+B",
+      " 4"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a change and a later addition",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\nc\n",
+    "b": "a\nx\nc\ny\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 3,
+     "newStart": 1,
+     "newLines": 4,
+     "lines": [
+      " a",
+      "-b",
+      "+x",
+      " c",
+      "+y"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a difference in trailing spaces is a change",
+   "fn": "diffLines",
+   "in": {
+    "a": "x\n",
+    "b": "x \n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 1,
+     "newStart": 1,
+     "newLines": 1,
+     "lines": [
+      "-x",
+      "+x "
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Unicode lines",
+   "fn": "diffLines",
+   "in": {
+    "a": "名前\n🚀\né\n",
+    "b": "名前\n✅\né\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 3,
+     "newStart": 1,
+     "newLines": 3,
+     "lines": [
+      " 名前",
+      "-🚀",
+      "+✅",
+      " é"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "CRLF texts, lines are shown without the CR",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\r\nb\r\n",
+    "b": "a\r\nc\r\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 2,
+     "newStart": 1,
+     "newLines": 2,
+     "lines": [
+      " a",
+      "-b",
+      "+c"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no final newline on either side",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb",
+    "b": "a\nc"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 2,
+     "newStart": 1,
+     "newLines": 2,
+     "lines": [
+      " a",
+      "-b",
+      "+c"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a block that moved",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\nc\nd\n",
+    "b": "c\nd\na\nb\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 4,
+     "newStart": 1,
+     "newLines": 4,
+     "lines": [
+      "-a",
+      "-b",
+      " c",
+      " d",
+      "+a",
+      "+b"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "lines that start with + - and space keep them",
+   "fn": "diffLines",
+   "in": {
+    "a": "+a\n-b\n c\n",
+    "b": "+a\n-B\n c\n"
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 3,
+     "newStart": 1,
+     "newLines": 3,
+     "lines": [
+      " +a",
+      "--b",
+      "+-B",
+      "  c"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "context 0: a change",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\nc\n",
+    "b": "a\nB\nc\n",
+    "context": 0
+   },
+   "out": [
+    {
+     "oldStart": 2,
+     "oldLines": 1,
+     "newStart": 2,
+     "newLines": 1,
+     "lines": [
+      "-b",
+      "+B"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "context 0: an insertion uses the line before it on the old side",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nc\n",
+    "b": "a\nb\nc\n",
+    "context": 0
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 0,
+     "newStart": 2,
+     "newLines": 1,
+     "lines": [
+      "+b"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "context 0: a deletion uses the line before it on the new side",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\nc\n",
+    "b": "a\nc\n",
+    "context": 0
+   },
+   "out": [
+    {
+     "oldStart": 2,
+     "oldLines": 1,
+     "newStart": 1,
+     "newLines": 0,
+     "lines": [
+      "-b"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "context 0: an insertion at the top is line 0 on the old side",
+   "fn": "diffLines",
+   "in": {
+    "a": "b\n",
+    "b": "a\nb\n",
+    "context": 0
+   },
+   "out": [
+    {
+     "oldStart": 0,
+     "oldLines": 0,
+     "newStart": 1,
+     "newLines": 1,
+     "lines": [
+      "+a"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "context 0: a deletion at the top is line 0 on the new side",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\n",
+    "b": "b\n",
+    "context": 0
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 1,
+     "newStart": 0,
+     "newLines": 0,
+     "lines": [
+      "-a"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "context 0: neighbouring changes are one hunk, others are apart",
+   "fn": "diffLines",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\n",
+    "b": "l1\nL2\nL3\nl4\nL5\nl6\n",
+    "context": 0
+   },
+   "out": [
+    {
+     "oldStart": 2,
+     "oldLines": 2,
+     "newStart": 2,
+     "newLines": 2,
+     "lines": [
+      "-l2",
+      "-l3",
+      "+L2",
+      "+L3"
+     ]
+    },
+    {
+     "oldStart": 5,
+     "oldLines": 1,
+     "newStart": 5,
+     "newLines": 1,
+     "lines": [
+      "-l5",
+      "+L5"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "context 1",
+   "fn": "diffLines",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\nl7\n",
+    "b": "l1\nl2\nl3\nL4\nl5\nl6\nl7\n",
+    "context": 1
+   },
+   "out": [
+    {
+     "oldStart": 3,
+     "oldLines": 3,
+     "newStart": 3,
+     "newLines": 3,
+     "lines": [
+      " l3",
+      "-l4",
+      "+L4",
+      " l5"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "context 1: hunks merge with 2 lines between, not with 3",
+   "fn": "diffLines",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\n",
+    "b": "l1\nL2\nl3\nl4\nL5\nl6\nl7\nl8\nL9\n",
+    "context": 1
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 6,
+     "newStart": 1,
+     "newLines": 6,
+     "lines": [
+      " l1",
+      "-l2",
+      "+L2",
+      " l3",
+      " l4",
+      "-l5",
+      "+L5",
+      " l6"
+     ]
+    },
+    {
+     "oldStart": 8,
+     "oldLines": 2,
+     "newStart": 8,
+     "newLines": 2,
+     "lines": [
+      " l8",
+      "-l9",
+      "+L9"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "context larger than the text",
+   "fn": "diffLines",
+   "in": {
+    "a": "a\nb\n",
+    "b": "a\nB\n",
+    "context": 10
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 2,
+     "newStart": 1,
+     "newLines": 2,
+     "lines": [
+      " a",
+      "-b",
+      "+B"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "stat: identical",
+   "fn": "diffStat",
+   "in": {
+    "a": "a\nb\n",
+    "b": "a\nb\n"
+   },
+   "out": {
+    "added": 0,
+    "removed": 0
+   }
+  },
+  {
+   "name": "stat: one line changed",
+   "fn": "diffStat",
+   "in": {
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\n",
+    "b": "l1\nl2\nl3\nL4\nl5\nl6\nl7\nl8\n"
+   },
+   "out": {
+    "added": 1,
+    "removed": 1
+   }
+  },
+  {
+   "name": "stat: only additions",
+   "fn": "diffStat",
+   "in": {
+    "a": "",
+    "b": "x\ny\n"
+   },
+   "out": {
+    "added": 2,
+    "removed": 0
+   }
+  },
+  {
+   "name": "stat: only deletions",
+   "fn": "diffStat",
+   "in": {
+    "a": "x\ny\nz\n",
+    "b": ""
+   },
+   "out": {
+    "added": 0,
+    "removed": 3
+   }
+  },
+  {
+   "name": "stat: everything replaced",
+   "fn": "diffStat",
+   "in": {
+    "a": "a\nb\nc\n",
+    "b": "x\ny\n"
+   },
+   "out": {
+    "added": 2,
+    "removed": 3
+   }
+  },
+  {
+   "name": "stat: a final newline does not count",
+   "fn": "diffStat",
+   "in": {
+    "a": "a",
+    "b": "a\n"
+   },
+   "out": {
+    "added": 0,
+    "removed": 0
+   }
+  },
+  {
+   "name": "stat: a block that moved",
+   "fn": "diffStat",
+   "in": {
+    "a": "a\nb\nc\nd\n",
+    "b": "c\nd\na\nb\n"
+   },
+   "out": {
+    "added": 2,
+    "removed": 2
+   }
+  },
+  {
+   "name": "unified: identical texts give an empty string",
+   "fn": "unifiedDiff",
+   "in": {
+    "path": "p",
+    "a": "a\n",
+    "b": "a\n"
+   },
+   "out": ""
+  },
+  {
+   "name": "unified: a new file",
+   "fn": "unifiedDiff",
+   "in": {
+    "path": "p",
+    "a": "",
+    "b": "x\n"
+   },
+   "out": "--- a/p\n+++ b/p\n@@ -0,0 +1,1 @@\n+x\n"
+  },
+  {
+   "name": "unified: a deleted file",
+   "fn": "unifiedDiff",
+   "in": {
+    "path": "old.txt",
+    "a": "x\ny\n",
+    "b": ""
+   },
+   "out": "--- a/old.txt\n+++ b/old.txt\n@@ -1,2 +0,0 @@\n-x\n-y\n"
+  },
+  {
+   "name": "unified: one change, path with folders and a space",
+   "fn": "unifiedDiff",
+   "in": {
+    "path": "src/my file.ts",
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\n",
+    "b": "l1\nl2\nl3\nL4\nl5\nl6\nl7\nl8\n"
+   },
+   "out": "--- a/src/my file.ts\n+++ b/src/my file.ts\n@@ -1,7 +1,7 @@\n l1\n l2\n l3\n-l4\n+L4\n l5\n l6\n l7\n"
+  },
+  {
+   "name": "unified: two hunks",
+   "fn": "unifiedDiff",
+   "in": {
+    "path": "f",
+    "a": "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n",
+    "b": "L1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nL12\n"
+   },
+   "out": "--- a/f\n+++ b/f\n@@ -1,4 +1,4 @@\n-l1\n+L1\n l2\n l3\n l4\n@@ -9,4 +9,4 @@\n l9\n l10\n l11\n-l12\n+L12\n"
+  },
+  {
+   "name": "unified: context 0",
+   "fn": "unifiedDiff",
+   "in": {
+    "path": "f",
+    "a": "a\nc\n",
+    "b": "a\nb\nc\n",
+    "context": 0
+   },
+   "out": "--- a/f\n+++ b/f\n@@ -1,0 +2,1 @@\n+b\n"
+  },
+  {
+   "name": "unified: every line ends in a newline, also when the text does not",
+   "fn": "unifiedDiff",
+   "in": {
+    "path": "f",
+    "a": "a",
+    "b": "b"
+   },
+   "out": "--- a/f\n+++ b/f\n@@ -1,1 +1,1 @@\n-a\n+b\n"
+  },
+  {
+   "name": "unified: texts that differ only in the final newline give an empty string",
+   "fn": "unifiedDiff",
+   "in": {
+    "path": "f",
+    "a": "a",
+    "b": "a\n"
+   },
+   "out": ""
+  },
+  {
+   "name": "series: 2,000 edit steps are still searched",
+   "fn": "diffStatSeries",
+   "in": {
+    "count": 5000,
+    "from": 0,
+    "step": 2,
+    "changes": 1000
+   },
+   "out": {
+    "added": 1000,
+    "removed": 1000
+   }
+  },
+  {
+   "name": "series: past 2,000 edit steps the middle is replaced whole",
+   "fn": "diffStatSeries",
+   "in": {
+    "count": 5000,
+    "from": 0,
+    "step": 2,
+    "changes": 1001
+   },
+   "out": {
+    "added": 2001,
+    "removed": 2001
+   }
+  },
+  {
+   "name": "series: past 2,000 edit steps there is one hunk",
+   "fn": "hunkShapeSeries",
+   "in": {
+    "count": 5000,
+    "from": 0,
+    "step": 2,
+    "changes": 1001
+   },
+   "out": [
+    {
+     "oldStart": 1,
+     "oldLines": 2004,
+     "newStart": 1,
+     "newLines": 2004
+    }
+   ]
+  },
+  {
+   "name": "series: a middle of 20,000 lines is still searched",
+   "fn": "diffStatSeries",
+   "in": {
+    "count": 20010,
+    "from": 5,
+    "step": 19999,
+    "changes": 2
+   },
+   "out": {
+    "added": 2,
+    "removed": 2
+   }
+  },
+  {
+   "name": "series: a middle of more than 20,000 lines is replaced whole",
+   "fn": "diffStatSeries",
+   "in": {
+    "count": 20010,
+    "from": 5,
+    "step": 20000,
+    "changes": 2
+   },
+   "out": {
+    "added": 20001,
+    "removed": 20001
+   }
+  },
+  {
+   "name": "series: 50 changes scattered over 5,000 lines",
+   "fn": "hunkShapeSeries",
+   "in": {
+    "count": 5000,
+    "from": 40,
+    "step": 100,
+    "changes": 50
+   },
+   "out": [
+    {
+     "oldStart": 38,
+     "oldLines": 7,
+     "newStart": 38,
+     "newLines": 7
+    },
+    {
+     "oldStart": 138,
+     "oldLines": 7,
+     "newStart": 138,
+     "newLines": 7
+    },
+    {
+     "oldStart": 238,
+     "oldLines": 7,
+     "newStart": 238,
+     "newLines": 7
+    },
+    {
+     "oldStart": 338,
+     "oldLines": 7,
+     "newStart": 338,
+     "newLines": 7
+    },
+    {
+     "oldStart": 438,
+     "oldLines": 7,
+     "newStart": 438,
+     "newLines": 7
+    },
+    {
+     "oldStart": 538,
+     "oldLines": 7,
+     "newStart": 538,
+     "newLines": 7
+    },
+    {
+     "oldStart": 638,
+     "oldLines": 7,
+     "newStart": 638,
+     "newLines": 7
+    },
+    {
+     "oldStart": 738,
+     "oldLines": 7,
+     "newStart": 738,
+     "newLines": 7
+    },
+    {
+     "oldStart": 838,
+     "oldLines": 7,
+     "newStart": 838,
+     "newLines": 7
+    },
+    {
+     "oldStart": 938,
+     "oldLines": 7,
+     "newStart": 938,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1038,
+     "oldLines": 7,
+     "newStart": 1038,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1138,
+     "oldLines": 7,
+     "newStart": 1138,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1238,
+     "oldLines": 7,
+     "newStart": 1238,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1338,
+     "oldLines": 7,
+     "newStart": 1338,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1438,
+     "oldLines": 7,
+     "newStart": 1438,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1538,
+     "oldLines": 7,
+     "newStart": 1538,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1638,
+     "oldLines": 7,
+     "newStart": 1638,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1738,
+     "oldLines": 7,
+     "newStart": 1738,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1838,
+     "oldLines": 7,
+     "newStart": 1838,
+     "newLines": 7
+    },
+    {
+     "oldStart": 1938,
+     "oldLines": 7,
+     "newStart": 1938,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2038,
+     "oldLines": 7,
+     "newStart": 2038,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2138,
+     "oldLines": 7,
+     "newStart": 2138,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2238,
+     "oldLines": 7,
+     "newStart": 2238,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2338,
+     "oldLines": 7,
+     "newStart": 2338,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2438,
+     "oldLines": 7,
+     "newStart": 2438,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2538,
+     "oldLines": 7,
+     "newStart": 2538,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2638,
+     "oldLines": 7,
+     "newStart": 2638,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2738,
+     "oldLines": 7,
+     "newStart": 2738,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2838,
+     "oldLines": 7,
+     "newStart": 2838,
+     "newLines": 7
+    },
+    {
+     "oldStart": 2938,
+     "oldLines": 7,
+     "newStart": 2938,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3038,
+     "oldLines": 7,
+     "newStart": 3038,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3138,
+     "oldLines": 7,
+     "newStart": 3138,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3238,
+     "oldLines": 7,
+     "newStart": 3238,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3338,
+     "oldLines": 7,
+     "newStart": 3338,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3438,
+     "oldLines": 7,
+     "newStart": 3438,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3538,
+     "oldLines": 7,
+     "newStart": 3538,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3638,
+     "oldLines": 7,
+     "newStart": 3638,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3738,
+     "oldLines": 7,
+     "newStart": 3738,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3838,
+     "oldLines": 7,
+     "newStart": 3838,
+     "newLines": 7
+    },
+    {
+     "oldStart": 3938,
+     "oldLines": 7,
+     "newStart": 3938,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4038,
+     "oldLines": 7,
+     "newStart": 4038,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4138,
+     "oldLines": 7,
+     "newStart": 4138,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4238,
+     "oldLines": 7,
+     "newStart": 4238,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4338,
+     "oldLines": 7,
+     "newStart": 4338,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4438,
+     "oldLines": 7,
+     "newStart": 4438,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4538,
+     "oldLines": 7,
+     "newStart": 4538,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4638,
+     "oldLines": 7,
+     "newStart": 4638,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4738,
+     "oldLines": 7,
+     "newStart": 4738,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4838,
+     "oldLines": 7,
+     "newStart": 4838,
+     "newLines": 7
+    },
+    {
+     "oldStart": 4938,
+     "oldLines": 7,
+     "newStart": 4938,
+     "newLines": 7
+    }
+   ]
+  }
+ ]
+}

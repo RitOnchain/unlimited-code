@@ -1,0 +1,564 @@
+//! Tests for the server's helpers. `bazel test //crates/server:unlimited_code_test` runs
+//! them. The last ones use a scratch folder under TEST_TMPDIR (or /tmp).
+
+#![dialect(Rust)]
+
+use std::os::unix::fs::symlink;
+
+use crate::api::{self, Route};
+use crate::files::{self, Item, Kind, Refusal};
+use crate::http::{self, Param};
+
+fn param_text(query: &str, name: &str) -> String {
+    match http::query_param(query, name) {
+        Param::Text(t) => t,
+        Param::Missing => String::from("<missing>"),
+        Param::Bad => String::from("<bad>"),
+    }
+}
+
+fn decoded(text: &str, plus_is_space: bool) -> String {
+    match http::percent_decode(text, plus_is_space) {
+        Some(s) => s,
+        None => String::from("<bad>"),
+    }
+}
+
+fn item(name: &str, is_dir: bool) -> Item {
+    Item { name: String::from(name), is_dir, size: 0, mtime: 0 }
+}
+
+/// `count` copies of the letter a.
+fn letters(count: usize) -> String {
+    let mut text = String::with_capacity(count);
+    let mut i: usize = 0;
+    while i < count {
+        text.push('a');
+        i += 1;
+    }
+    text
+}
+
+fn is_unknown(wanted: Route) -> bool {
+    match wanted {
+        Route::Unknown => true,
+        _ => false,
+    }
+}
+
+// ---------- request line and headers ----------
+
+#[test]
+fn finds_the_end_of_the_head() {
+    assert!(http::find_head_end(b"GET / HTTP/1.1\r\n\r\n", 0) == Some(14usize));
+    assert!(http::find_head_end(b"GET / HTTP/1.1\r\nHost: a\r\n\r\nbody", 0) == Some(23usize));
+    assert!(http::find_head_end(b"GET / HTTP/1.1\r\nHost: a\r\n\r\nbody", 20) == Some(23usize));
+    assert!(http::find_head_end(b"GET / HTTP/1.1\r\n", 0).is_none());
+    assert!(http::find_head_end(b"\r\n\r", 0).is_none());
+    let nothing: Vec<u8> = Vec::new();
+    assert!(http::find_head_end(nothing.as_slice(), 0).is_none());
+    assert!(http::find_head_end(b"\r\n\r\n", 9).is_none());
+}
+
+#[test]
+fn splits_a_request_line() {
+    let line = http::parse_request_line("GET /api/fs/read?path=src%2Fa.ts&x=1 HTTP/1.1").unwrap();
+    assert!(line.method == "GET");
+    assert!(line.path == "/api/fs/read");
+    assert!(line.query == "path=src%2Fa.ts&x=1");
+    let plain = http::parse_request_line("DELETE / HTTP/1.0").unwrap();
+    assert!(plain.method == "DELETE" && plain.path == "/" && plain.query == "");
+    let twice = http::parse_request_line("GET /a?b?c HTTP/1.1").unwrap();
+    assert!(twice.path == "/a" && twice.query == "b?c");
+}
+
+#[test]
+fn refuses_a_bad_request_line() {
+    assert!(http::parse_request_line("").is_none());
+    assert!(http::parse_request_line("GET").is_none());
+    assert!(http::parse_request_line("GET /").is_none());
+    assert!(http::parse_request_line("GET / HTTP/2").is_none());
+    assert!(http::parse_request_line("GET  / HTTP/1.1").is_none());
+    assert!(http::parse_request_line("GET / HTTP/1.1 ").is_none());
+    assert!(http::parse_request_line("get / HTTP/1.1").is_none());
+    assert!(http::parse_request_line("GET http://x/ HTTP/1.1").is_none());
+    assert!(http::parse_request_line("GET * HTTP/1.1").is_none());
+    assert!(http::parse_request_line("GET /a\tb HTTP/1.1").is_none());
+    assert!(http::parse_request_line("GET /caf\u{e9} HTTP/1.1").is_none());
+    assert!(http::parse_request_line("ABCDEFGHIJKLMNOPQ / HTTP/1.1").is_none());
+}
+
+#[test]
+fn splits_a_header_line() {
+    let (name, value) = http::parse_header_line("Content-Length:  42 ").unwrap();
+    assert!(name == "content-length" && value == "42");
+    let (name2, value2) = http::parse_header_line("X-UC-Token:abc").unwrap();
+    assert!(name2 == "x-uc-token" && value2 == "abc");
+    let (name3, value3) = http::parse_header_line("Host: [::1]:8787").unwrap();
+    assert!(name3 == "host" && value3 == "[::1]:8787");
+    let (_name4, value4) = http::parse_header_line("Empty:").unwrap();
+    assert!(value4 == "");
+    assert!(http::parse_header_line("no colon here").is_none());
+    assert!(http::parse_header_line(": value").is_none());
+    assert!(http::parse_header_line("Bad Name: value").is_none());
+    assert!(http::parse_header_line(" folded: value").is_none());
+    assert!(http::parse_header_line("Name: a\u{1}b").is_none());
+}
+
+// ---------- encodings ----------
+
+#[test]
+fn decodes_percent_escapes_strictly() {
+    assert!(decoded("src%2Fa%20b.ts", true) == "src/a b.ts");
+    assert!(decoded("a+b", true) == "a b");
+    assert!(decoded("a+b", false) == "a+b");
+    assert!(decoded("a%2Bb", true) == "a+b");
+    assert!(decoded("caf%C3%A9", true) == "caf\u{e9}");
+    assert!(decoded("%e2%82%ac", true) == "\u{20ac}");
+    assert!(decoded("", true) == "");
+    assert!(decoded("%", true) == "<bad>");
+    assert!(decoded("%2", true) == "<bad>");
+    assert!(decoded("%zz", true) == "<bad>");
+    assert!(decoded("a%2", true) == "<bad>");
+    assert!(decoded("%ff", true) == "<bad>");
+    assert!(decoded("%C3", true) == "<bad>");
+}
+
+#[test]
+fn reads_a_query_value() {
+    assert!(param_text("path=src%2Fa.ts", "path") == "src/a.ts");
+    assert!(param_text("from=a&to=b%20c", "to") == "b c");
+    assert!(param_text("from=a&to=b", "from") == "a");
+    assert!(param_text("path=", "path") == "");
+    assert!(param_text("path", "path") == "");
+    assert!(param_text("a=1&path=x&path=y", "path") == "x");
+    assert!(param_text("", "path") == "<missing>");
+    assert!(param_text("pathx=1", "path") == "<missing>");
+    assert!(param_text("path=%zz", "path") == "<bad>");
+}
+
+#[test]
+fn reads_numbers_and_writes_hexadecimal() {
+    assert!(http::parse_decimal("0") == Some(0u64));
+    assert!(http::parse_decimal("8787") == Some(8787u64));
+    assert!(http::parse_decimal("20971520") == Some(20971520u64));
+    assert!(http::parse_decimal("999999999999999999") == Some(999999999999999999u64));
+    assert!(http::parse_decimal("").is_none());
+    assert!(http::parse_decimal("1000000000000000000").is_none());
+    assert!(http::parse_decimal("+1").is_none());
+    assert!(http::parse_decimal("1 ").is_none());
+    assert!(http::parse_decimal("0x10").is_none());
+    assert!(http::hex_value(b'0') == Some(0u8));
+    assert!(http::hex_value(b'9') == Some(9u8));
+    assert!(http::hex_value(b'a') == Some(10u8));
+    assert!(http::hex_value(b'F') == Some(15u8));
+    assert!(http::hex_value(b'g').is_none());
+    let bytes: Vec<u8> = vec![0u8, 1u8, 0x3fu8, 0x9cu8, 255u8];
+    assert!(http::hex_encode(bytes.as_slice()) == "00013f9cff");
+    let nothing: Vec<u8> = Vec::new();
+    assert!(http::hex_encode(nothing.as_slice()) == "");
+}
+
+// ---------- token, Host and Origin ----------
+
+#[test]
+fn compares_secrets() {
+    assert!(http::same_secret("3f9c", "3f9c"));
+    assert!(!http::same_secret("3f9c", "3f9d"));
+    assert!(!http::same_secret("3f9", "3f9c"));
+    assert!(!http::same_secret("", "3f9c"));
+    assert!(!http::same_secret("3f9cx", "3f9c"));
+    // A token of the user's own: 16 to 256 letters, digits and . _ ~ -
+    assert!(http::token_shape_ok("3f9c0a1b2c3d4e5f"));
+    assert!(http::token_shape_ok("A-b_c.d~9-0123456"));
+    assert!(!http::token_shape_ok(""));
+    assert!(!http::token_shape_ok("3f9c0a1b2c3d4e5"));
+    assert!(!http::token_shape_ok("with space 0123456789"));
+    assert!(!http::token_shape_ok("a#b-0123456789abcdef"));
+    assert!(!http::token_shape_ok("caf\u{e9}-0123456789abcdef"));
+    let longest = letters(256);
+    let too_long = letters(257);
+    assert!(http::token_shape_ok(longest.as_str()));
+    assert!(!http::token_shape_ok(too_long.as_str()));
+}
+
+#[test]
+fn checks_the_host_header() {
+    assert!(http::host_allowed("127.0.0.1:8787", "127.0.0.1", "8787"));
+    assert!(http::host_allowed("localhost:8787", "127.0.0.1", "8787"));
+    assert!(http::host_allowed("[::1]:8787", "127.0.0.1", "8787"));
+    assert!(http::host_allowed("192.168.1.5:8787", "192.168.1.5", "8787"));
+    assert!(http::host_allowed("my-box.lan:8787", "my-box.lan", "8787"));
+    assert!(http::host_allowed("[fe80::1]:8787", "fe80::1", "8787"));
+    assert!(http::host_allowed("localhost", "127.0.0.1", "80"));
+    assert!(http::host_allowed("localhost:80", "127.0.0.1", "80"));
+    // A name that someone else controls, a wrong port, and no Host at all.
+    assert!(!http::host_allowed("evil.example:8787", "127.0.0.1", "8787"));
+    assert!(!http::host_allowed("evil.example", "127.0.0.1", "80"));
+    assert!(!http::host_allowed("localhost:9999", "127.0.0.1", "8787"));
+    assert!(!http::host_allowed("localhost", "127.0.0.1", "8787"));
+    assert!(!http::host_allowed("", "127.0.0.1", "8787"));
+    assert!(!http::host_allowed("localhost:8787:8787", "127.0.0.1", "8787"));
+    assert!(!http::host_allowed("192.168.1.5:8787", "0.0.0.0", "8787"));
+    assert!(!http::host_allowed("fe80::1:8787", "fe80::1", "8787"));
+    assert!(!http::host_allowed("127.0.0.1.evil.example:8787", "127.0.0.1", "8787"));
+}
+
+#[test]
+fn checks_the_origin_header() {
+    assert!(http::origin_allowed("http://localhost:8787", "localhost:8787"));
+    assert!(http::origin_allowed("http://127.0.0.1:8787", "127.0.0.1:8787"));
+    assert!(http::origin_allowed("http://[::1]:8787", "[::1]:8787"));
+    // The server speaks plain HTTP, so an https origin is another site.
+    assert!(!http::origin_allowed("https://localhost:8787", "localhost:8787"));
+    assert!(!http::origin_allowed("http://evil.example", "localhost:8787"));
+    assert!(!http::origin_allowed("http://localhost:8787.evil.example", "localhost:8787"));
+    assert!(!http::origin_allowed("http://localhost:9999", "localhost:8787"));
+    assert!(!http::origin_allowed("null", "localhost:8787"));
+    assert!(!http::origin_allowed("", "localhost:8787"));
+    assert!(!http::origin_allowed("localhost:8787", "localhost:8787"));
+    assert!(!http::origin_allowed("http://", ""));
+}
+
+#[test]
+fn knows_a_loopback_host() {
+    assert!(crate::is_loopback("127.0.0.1"));
+    assert!(crate::is_loopback("127.10.200.3"));
+    assert!(crate::is_loopback("localhost"));
+    assert!(crate::is_loopback("::1"));
+    assert!(!crate::is_loopback("0.0.0.0"));
+    assert!(!crate::is_loopback("192.168.1.5"));
+    assert!(!crate::is_loopback("127.0.0"));
+    assert!(!crate::is_loopback("127.0.0.1.5"));
+    assert!(!crate::is_loopback("127.evil.example"));
+    assert!(!crate::is_loopback("127.0.0.1.evil.example"));
+    assert!(!crate::is_loopback("127.0.0.x"));
+    assert!(!crate::is_loopback(""));
+}
+
+// ---------- the page ----------
+
+#[test]
+fn serves_no_page_without_a_page_folder() {
+    // UC_UI was not set: the page is never taken from the current folder.
+    let cfg = crate::Config {
+        root: String::from("/work"),
+        root_name: String::from("work"),
+        ui: String::new(),
+        page_spots: Vec::new(),
+        host: String::from("127.0.0.1"),
+        port: String::from("8787"),
+        token: String::from("0123456789abcdef"),
+        seed: String::from("s"),
+    };
+    let reply = crate::page_file(&cfg, "/");
+    assert!(reply.status == "503 Service Unavailable");
+    assert!(reply.content_type == "text/plain; charset=utf-8");
+    let text = String::from_utf8_lossy(reply.body.as_slice()).into_owned();
+    assert!(text.as_str().contains("UC_UI"));
+    let asset = crate::page_file(&cfg, "/assets/app.js");
+    assert!(asset.status == "503 Service Unavailable");
+    let odd = crate::page_file(&cfg, "/../etc/passwd");
+    assert!(odd.status == "503 Service Unavailable");
+}
+
+// ---------- endpoints ----------
+
+#[test]
+fn finds_the_endpoint() {
+    assert!(!is_unknown(api::route("GET", "/api/info")));
+    assert!(!is_unknown(api::route("PUT", "/api/fs/write")));
+    assert!(!is_unknown(api::route("DELETE", "/api/fs/remove")));
+    assert!(!is_unknown(api::route("POST", "/api/engine/edit")));
+    // A method that the endpoint does not take is no endpoint at all: 404, like the Node bridge.
+    assert!(is_unknown(api::route("GET", "/api/fs/write")));
+    assert!(is_unknown(api::route("POST", "/api/info")));
+    assert!(is_unknown(api::route("GET", "/api")));
+    assert!(is_unknown(api::route("GET", "/api/fs/read/")));
+    assert!(is_unknown(api::route("GET", "/api/FS/read")));
+    assert!(api::takes_body(api::route("PUT", "/api/fs/write")));
+    assert!(api::takes_body(api::route("POST", "/api/engine/search")));
+    assert!(!api::takes_body(api::route("GET", "/api/fs/read")));
+    assert!(!api::takes_body(api::route("POST", "/api/fs/mkdir")));
+}
+
+#[test]
+fn picks_content_types() {
+    assert!(http::content_type("index.html") == "text/html; charset=utf-8");
+    assert!(http::content_type("assets/index-B75DX2AA.js") == "text/javascript; charset=utf-8");
+    assert!(http::content_type("a/b.MJS") == "text/javascript; charset=utf-8");
+    assert!(http::content_type("theme.css") == "text/css; charset=utf-8");
+    assert!(http::content_type("data.json") == "application/json; charset=utf-8");
+    assert!(http::content_type("app.js.map") == "application/json; charset=utf-8");
+    assert!(http::content_type("logo.svg") == "image/svg+xml");
+    assert!(http::content_type("a.png") == "image/png");
+    assert!(http::content_type("a.JPG") == "image/jpeg");
+    assert!(http::content_type("a.webp") == "image/webp");
+    assert!(http::content_type("favicon.ico") == "image/x-icon");
+    assert!(http::content_type("font.woff2") == "font/woff2");
+    assert!(http::content_type("font.woff") == "font/woff");
+    assert!(http::content_type("app.webmanifest") == "application/manifest+json; charset=utf-8");
+    assert!(http::content_type("a.gif") == "image/gif");
+    assert!(http::content_type("engine.wasm") == "application/wasm");
+    assert!(http::content_type("notes.txt") == "text/plain; charset=utf-8");
+    assert!(http::content_type("no-extension") == "application/octet-stream");
+    assert!(http::content_type("a.b/c") == "application/octet-stream");
+    assert!(http::extension("a/b.tar.gz") == "gz");
+    assert!(http::extension("a.b/c") == "");
+}
+
+// ---------- paths ----------
+
+#[test]
+fn joins_paths_to_the_root() {
+    assert!(files::join_root("/work", "") == "/work");
+    assert!(files::join_root("/work", "src/a.ts") == "/work/src/a.ts");
+    assert!(files::join_root("/", "a") == "/a");
+    assert!(files::parent_of("/work/src/a.ts") == "/work/src");
+    assert!(files::parent_of("/a") == "/");
+    assert!(files::parent_of("a") == ".");
+    assert!(files::base_name("/work/src/a.ts") == "a.ts");
+    assert!(files::base_name("/work") == "work");
+    assert!(files::base_name("/") == "");
+    assert!(files::is_under("src/a.ts", "src"));
+    assert!(files::is_under("src/a/b", "src/a"));
+    assert!(!files::is_under("src", "src"));
+    assert!(!files::is_under("srcs/a", "src"));
+    assert!(!files::is_under("a", ""));
+}
+
+#[test]
+fn knows_a_clean_path() {
+    assert!(files::is_clean_relative(""));
+    assert!(files::is_clean_relative("a"));
+    assert!(files::is_clean_relative("src/a.ts"));
+    assert!(files::is_clean_relative("a/.hidden/..b"));
+    assert!(files::is_clean_relative("caf\u{e9}/a b"));
+    assert!(!files::is_clean_relative("/a"));
+    assert!(!files::is_clean_relative("a/"));
+    assert!(!files::is_clean_relative("a//b"));
+    assert!(!files::is_clean_relative(".."));
+    assert!(!files::is_clean_relative("a/../b"));
+    assert!(!files::is_clean_relative("a/.."));
+    assert!(!files::is_clean_relative("./a"));
+    assert!(!files::is_clean_relative("a/./b"));
+    assert!(!files::is_clean_relative("a\\b"));
+    assert!(!files::is_clean_relative("a\u{0}b"));
+    assert!(!files::is_clean_relative("a\nb"));
+    // A name of 255 bytes is the longest that a file system takes.
+    let longest = letters(255);
+    let too_long = letters(256);
+    assert!(files::is_clean_relative(longest.as_str()));
+    assert!(!files::is_clean_relative(too_long.as_str()));
+    let mut deep = String::from("src/");
+    deep.push_str(too_long.as_str());
+    deep.push_str("/a.ts");
+    assert!(!files::is_clean_relative(deep.as_str()));
+    assert!(files::has_dot_dot("/a/../b"));
+    assert!(files::has_dot_dot(".."));
+    assert!(!files::has_dot_dot("/a/..b/c"));
+}
+
+#[test]
+fn guards_the_page_folder() {
+    // inside the page folder, the folder itself, and the folders that hold it
+    assert!(files::touches("/work/web/dist/index.html", "/work/web/dist"));
+    assert!(files::touches("/work/web/dist/assets/app.js", "/work/web/dist"));
+    assert!(files::touches("/work/web/dist", "/work/web/dist"));
+    assert!(files::touches("/work/web", "/work/web/dist"));
+    assert!(files::touches("/work", "/work/web/dist"));
+    assert!(files::touches("/", "/work/web/dist"));
+    // everything else in the project is free
+    assert!(!files::touches("/work/web/src/app.ts", "/work/web/dist"));
+    assert!(!files::touches("/work/web/dist2/index.html", "/work/web/dist"));
+    assert!(!files::touches("/work/web/dis", "/work/web/dist"));
+    assert!(!files::touches("/work/we", "/work/web/dist"));
+    assert!(!files::touches("/work/readme.md", "/work/web/dist"));
+    // a page folder outside the project is never touched
+    assert!(!files::touches("/work/src/a.ts", "/ui"));
+    assert!(!files::touches("/work", "/ui"));
+    assert!(files::holds("/a/b", "/a/b"));
+    assert!(files::holds("/a/b", "/a/b/c"));
+    assert!(files::holds("/", "/a"));
+    assert!(!files::holds("/a/b", "/a/bc"));
+    assert!(!files::holds("/a/b", "/a"));
+    assert!(!files::holds("", "/a"));
+}
+
+#[test]
+fn tidies_an_absolute_path() {
+    assert!(files::tidy_absolute("/work/./web/dist") == "/work/web/dist");
+    assert!(files::tidy_absolute("/work/web/../ui/") == "/work/ui");
+    assert!(files::tidy_absolute("/work//web") == "/work/web");
+    assert!(files::tidy_absolute("/../..") == "/");
+    assert!(files::tidy_absolute("/") == "/");
+    assert!(files::tidy_absolute("/a/b/../../../c") == "/c");
+}
+
+#[test]
+fn counts_what_braces_stand_for() {
+    assert!(files::brace_fanout("src/**/*.ts", 64) == 1);
+    assert!(files::brace_fanout("*.{ts,tsx}", 64) == 2);
+    assert!(files::brace_fanout("{a,b}/{c,d,e}.x", 64) == 6);
+    assert!(files::brace_fanout("{a,{b,c}}", 64) == 3);
+    assert!(files::brace_fanout("a{b", 64) == 1);
+    assert!(files::brace_fanout("a}b{", 64) == 1);
+    assert!(files::brace_fanout("{}", 64) == 1);
+    assert!(files::brace_fanout("{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}", 64) == 64);
+    assert!(files::brace_fanout("{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}", 64) == 65);
+    assert!(files::brace_groups("src/**/*.ts") == 0);
+    assert!(files::brace_groups("{a,b}/{c}.x") == 2);
+    assert!(files::brace_groups("{a,{b,c}}") == 1);
+    assert!(files::brace_groups("a{b") == 0);
+    assert!(files::char_count("") == 0);
+    assert!(files::char_count("src/a.ts") == 8);
+    assert!(files::char_count("caf\u{e9}/\u{20ac}") == 6);
+
+    // What the server hands to the engine: at most 200 characters, 8 groups, 64 patterns.
+    assert!(files::pattern_is_safe("src/**/*.{ts,tsx,js,jsx}"));
+    assert!(files::pattern_is_safe(""));
+    assert!(files::pattern_is_safe("{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}"));
+    assert!(!files::pattern_is_safe("{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}{a,b}"));
+    assert!(files::pattern_is_safe("{a}{a}{a}{a}{a}{a}{a}{a}"));
+    assert!(!files::pattern_is_safe("{a}{a}{a}{a}{a}{a}{a}{a}{a}"));
+    let fits = letters(200);
+    let long = letters(201);
+    assert!(files::pattern_is_safe(fits.as_str()));
+    assert!(!files::pattern_is_safe(long.as_str()));
+    // 200 characters of two bytes each still fit: the limit counts characters.
+    let mut wide = String::new();
+    let mut i: usize = 0;
+    while i < 200 {
+        wide.push('\u{e9}');
+        i += 1;
+    }
+    assert!(files::pattern_is_safe(wide.as_str()));
+    wide.push('\u{e9}');
+    assert!(!files::pattern_is_safe(wide.as_str()));
+}
+
+#[test]
+fn orders_names() {
+    assert!(files::text_less("a", "b"));
+    assert!(files::text_less("a", "ab"));
+    assert!(files::text_less("B", "a"));
+    assert!(!files::text_less("a", "a"));
+    assert!(!files::text_less("b", "a"));
+    let items = vec![item("b", false), item("a", true), item("c", false), item("B", false), item("a.ts", false)];
+    let order = files::sorted_order(&items);
+    assert!(order.len() == 5);
+    assert!(items[order[0]].name == "B");
+    assert!(items[order[1]].name == "a");
+    assert!(items[order[2]].name == "a.ts");
+    assert!(items[order[3]].name == "b");
+    assert!(items[order[4]].name == "c");
+    let none: Vec<Item> = Vec::new();
+    assert!(files::sorted_order(&none).len() == 0);
+    let one = vec![item("x", false)];
+    assert!(files::sorted_order(&one).len() == 1);
+}
+
+#[test]
+fn caps_times_and_slices() {
+    assert!(files::millis(0, 0) == 0);
+    assert!(files::millis(1798092033, 123) == 1798092033123);
+    assert!(files::millis(5, 4000) == 5999);
+    assert!(files::millis(u64::MAX, 0) == 9007199254740991);
+    assert!(files::head_of(b"abcdef", 3).len() == 3);
+    assert!(files::head_of(b"ab", 3).len() == 2);
+}
+
+// ---------- the file system ----------
+
+/// A new empty folder for one test.
+fn scratch(label: &str) -> String {
+    let base = match std::env::var("TEST_TMPDIR") {
+        Ok(dir) => dir,
+        Err(_) => String::from("/tmp"),
+    };
+    let mut path = files::join_root(base.as_str(), "uc-server-test-");
+    path.push_str(label);
+    let _ = std::fs::remove_dir_all(path.as_str());
+    assert!(std::fs::create_dir_all(path.as_str()).is_ok());
+    path
+}
+
+fn is_refusal_not_found(result: Result<files::Info, Refusal>) -> bool {
+    match result {
+        Err(Refusal::NotFound) => true,
+        _ => false,
+    }
+}
+
+#[test]
+fn writes_a_file_in_one_step() {
+    let root = scratch("write");
+    let full = files::join_root(root.as_str(), "a.txt");
+    assert!(is_refusal_not_found(files::stat(full.as_str())));
+    assert!(files::atomic_write(full.as_str(), b"first", "t-1").is_ok());
+    assert!(files::atomic_write(full.as_str(), b"second version", "t-2").is_ok());
+    match files::read_capped(full.as_str(), 100) {
+        Ok(bytes) => assert!(String::from_utf8_lossy(bytes.as_slice()).into_owned() == "second version"),
+        Err(_) => panic!("the file should be readable"),
+    }
+    match files::stat(full.as_str()) {
+        Ok(found) => {
+            assert!(found.size == 14);
+            match found.kind {
+                Kind::File => {}
+                _ => panic!("it should be a file"),
+            }
+        }
+        Err(_) => panic!("the file should be there"),
+    }
+    // Nothing but the file is left behind.
+    match files::read_folder(root.as_str()) {
+        Ok(entries) => assert!(entries.len() == 1 && entries[0].name == "a.txt"),
+        Err(_) => panic!("the folder should be readable"),
+    }
+    // A file over the cap is refused, not cut.
+    match files::read_capped(full.as_str(), 5) {
+        Err(Refusal::TooLarge) => {}
+        _ => panic!("the cap should refuse it"),
+    }
+    let _ = std::fs::remove_dir_all(root.as_str());
+}
+
+#[test]
+fn refuses_symbolic_links() {
+    let root = scratch("links");
+    assert!(std::fs::create_dir_all(files::join_root(root.as_str(), "real/deep").as_str()).is_ok());
+    assert!(std::fs::write(files::join_root(root.as_str(), "real/deep/a.txt").as_str(), "x").is_ok());
+    assert!(symlink("/etc", files::join_root(root.as_str(), "out").as_str()).is_ok());
+    assert!(symlink("real", files::join_root(root.as_str(), "alias").as_str()).is_ok());
+
+    assert!(!files::has_link(root.as_str(), ""));
+    assert!(!files::has_link(root.as_str(), "real/deep/a.txt"));
+    assert!(!files::has_link(root.as_str(), "real/new/file.txt"));
+    assert!(files::has_link(root.as_str(), "out"));
+    assert!(files::has_link(root.as_str(), "out/passwd"));
+    assert!(files::has_link(root.as_str(), "alias/deep/a.txt"));
+
+    // Nothing can be made below a file, and nothing is found there.
+    assert!(files::parent_is_not_folder(root.as_str(), "real/deep/a.txt/b"));
+    assert!(files::parent_is_not_folder(root.as_str(), "real/deep/a.txt/b/c"));
+    assert!(!files::parent_is_not_folder(root.as_str(), "real/deep/a.txt"));
+    assert!(!files::parent_is_not_folder(root.as_str(), "real/deep/b.txt"));
+    assert!(!files::parent_is_not_folder(root.as_str(), "real/new/deeper/b.txt"));
+    assert!(!files::parent_is_not_folder(root.as_str(), "b.txt"));
+    assert!(is_refusal_not_found(files::stat(files::join_root(root.as_str(), "real/deep/a.txt/b").as_str())));
+
+    // A link is neither a file nor a folder to the server, and listings leave it out.
+    match files::stat(files::join_root(root.as_str(), "out").as_str()) {
+        Ok(found) => match found.kind {
+            Kind::Other => {}
+            _ => panic!("a link should not look like a file or a folder"),
+        },
+        Err(_) => panic!("the link should be there"),
+    }
+    match files::read_folder(root.as_str()) {
+        Ok(entries) => assert!(entries.len() == 1 && entries[0].name == "real" && entries[0].is_dir),
+        Err(_) => panic!("the folder should be readable"),
+    }
+    let _ = std::fs::remove_dir_all(root.as_str());
+}

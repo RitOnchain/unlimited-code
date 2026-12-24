@@ -1,0 +1,1355 @@
+//! How a model's reply travels: server-sent events, streamed tool calls put back together,
+//! tool arguments read forgivingly, and tool calls written as text for models that have no
+//! function calling of their own. Built by @RitOnchain (https://x.com/RitOnchain).
+//!
+//! This is the Rattle side of web/src/engine/sse.ts, toolcalls.ts and textproto.ts, in the
+//! same order and with the same names. Both follow docs/ENGINE.md, sections 4 to 6, and
+//! pass the same test vectors (web/tests/vectors/, mirrored by hand under tests/src/).
+//!
+//! Text is UTF-8 here and UTF-16 in the page. Every character these parsers look for is
+//! ASCII, so a place they find is always between two characters and both engines cut the
+//! text at the same points. Places are byte offsets and never leave this crate.
+//!
+//! Model output is untrusted text. Nothing here indexes past the end of its input: in this
+//! dialect a bad index stops the whole program, so every index is checked against a length
+//! first.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use uc_json::Value;
+use uc_types::{ToolCall, ToolSpec};
+
+// ---------- sse (web/src/engine/sse.ts, ENGINE.md section 4) ----------
+
+/// One event of a stream: its name ("message" unless the stream gave one) and its data.
+#[derive(Clone)]
+pub struct SseEvent {
+    pub event: String,
+    pub data: String,
+}
+
+/// A server-sent events parser that can be fed a stream in pieces of any size. A piece is
+/// whole characters: a caller that reads bytes cuts them between characters first.
+pub struct SseParser {
+    /// text received but not yet ended by a line break
+    pending: String,
+    data_lines: Vec<String>,
+    event_name: String,
+    /// the last character fed was a CR, so an LF that follows belongs to the same line break
+    after_cr: bool,
+}
+
+impl SseParser {
+    pub fn new() -> SseParser {
+        SseParser {
+            pending: String::new(),
+            data_lines: Vec::new(),
+            event_name: String::new(),
+            after_cr: false,
+        }
+    }
+
+    pub fn feed(&mut self, chunk: &str) -> Vec<SseEvent> {
+        let mut out: Vec<SseEvent> = Vec::new();
+        let b = chunk.as_bytes();
+        let mut start: usize = 0;
+        let mut i: usize = 0;
+        while i < b.len() {
+            let c = b[i];
+            if c == 10 {
+                if self.after_cr {
+                    // the LF of a CRLF: the line was already taken at the CR
+                    self.after_cr = false;
+                } else {
+                    let mut line = self.pending.clone();
+                    line.push_str(&chunk[start..i]);
+                    self.pending.clear();
+                    self.line(line.as_str(), &mut out);
+                }
+                start = i + 1;
+            } else if c == 13 {
+                let mut line = self.pending.clone();
+                line.push_str(&chunk[start..i]);
+                self.pending.clear();
+                self.line(line.as_str(), &mut out);
+                start = i + 1;
+                self.after_cr = true;
+            } else {
+                self.after_cr = false;
+            }
+            i += 1;
+        }
+        self.pending.push_str(&chunk[start..b.len()]);
+        out
+    }
+
+    /// Call when the stream ends: gives a last event that was not closed by an empty line.
+    pub fn flush(&mut self) -> Vec<SseEvent> {
+        let mut out: Vec<SseEvent> = Vec::new();
+        if self.pending.len() > 0 {
+            let line = self.pending.clone();
+            self.pending.clear();
+            self.line(line.as_str(), &mut out);
+        }
+        self.dispatch(&mut out);
+        self.after_cr = false;
+        out
+    }
+
+    fn line(&mut self, line: &str, out: &mut Vec<SseEvent>) {
+        let b = line.as_bytes();
+        if b.len() == 0 {
+            self.dispatch(out);
+            return;
+        }
+        if b[0] == 58 {
+            return; // a comment
+        }
+        let colon = index_of_byte(b, 58);
+        let field: &str = match colon {
+            Some(at) => &line[0..at],
+            None => line,
+        };
+        let mut value: &str = match colon {
+            Some(at) => &line[at + 1..b.len()],
+            None => "",
+        };
+        if value.len() > 0 && value.as_bytes()[0] == 32 {
+            value = &value[1..value.len()];
+        }
+        if field == "data" {
+            self.data_lines.push(String::from(value));
+        } else if field == "event" {
+            self.event_name = String::from(value);
+        }
+    }
+
+    fn dispatch(&mut self, out: &mut Vec<SseEvent>) {
+        if self.data_lines.len() > 0 {
+            let event = if self.event_name.len() == 0 {
+                String::from("message")
+            } else {
+                self.event_name.clone()
+            };
+            out.push(SseEvent { event, data: join_lines(&self.data_lines) });
+        }
+        self.data_lines.clear();
+        self.event_name.clear();
+    }
+}
+
+/// The first place where `b` holds the byte `c`.
+fn index_of_byte(b: &[u8], c: u8) -> Option<usize> {
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] == c {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The lines with a line feed between them: JavaScript's `lines.join('\n')`.
+fn join_lines(lines: &[String]) -> String {
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < lines.len() {
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(lines[i].as_str());
+        i += 1;
+    }
+    out
+}
+
+// ---------- tool calls (web/src/engine/toolcalls.ts, ENGINE.md section 5) ----------
+
+#[derive(Clone)]
+pub struct RawToolCall {
+    pub id: String,
+    pub name: String,
+    /// the arguments as the model wrote them: JSON text, not yet parsed
+    pub arguments: String,
+}
+
+/// One call while its pieces arrive. `used` is false for an index that no piece has named
+/// yet: the hole that a JavaScript array leaves there.
+struct Slot {
+    used: bool,
+    id: String,
+    name: String,
+    args: String,
+}
+
+fn is_object(v: &Value) -> bool {
+    match v {
+        Value::Obj(_) => true,
+        _ => false,
+    }
+}
+
+/// The string member `key` of an object, or "" when it is missing or not a string.
+fn text_member<'a>(v: &'a Value, key: &str) -> &'a str {
+    match v.get(key) {
+        Some(member) => match member.as_str() {
+            Some(s) => s,
+            None => "",
+        },
+        None => "",
+    }
+}
+
+/// Collects the `delta.tool_calls` pieces of a streamed reply into whole calls.
+pub struct ToolCallAssembler {
+    slots: Vec<Slot>,
+}
+
+impl ToolCallAssembler {
+    pub fn new() -> ToolCallAssembler {
+        ToolCallAssembler { slots: Vec::new() }
+    }
+
+    /// `delta_tool_calls` is the `tool_calls` array of one chunk. Anything else is ignored.
+    pub fn add(&mut self, delta_tool_calls: &Value) {
+        let items = match delta_tool_calls.as_arr() {
+            Some(a) => a,
+            None => return,
+        };
+        // the slot the item before this one in the same chunk went to
+        let mut prev: Option<usize> = None;
+        let mut pos: usize = 0;
+        while pos < items.len() {
+            if is_object(&items[pos]) {
+                let index = self.add_item(&items[pos], pos, prev);
+                prev = Some(index);
+            }
+            pos += 1;
+        }
+    }
+
+    /// One item of the array, an object that stands at `pos` there. Gives the slot it went to.
+    fn add_item(&mut self, item: &Value, pos: usize, prev: Option<usize>) -> usize {
+        let id = text_member(item, "id");
+
+        // NaN when the item names no index, and NaN fails both tests.
+        let given = item.num("index");
+        let index: usize = if given >= 0.0 && given < 1000.0 {
+            given.floor() as usize
+        } else {
+            match prev {
+                // No index, and not the first item of this chunk: every item of one chunk is a call of its own.
+                Some(before) => before + 1,
+                // No index: a new id means a new call, otherwise this is more of the last one.
+                None => {
+                    let count = self.slots.len();
+                    if count == 0 || !self.slots[count - 1].used {
+                        pos
+                    } else {
+                        let last = count - 1;
+                        let last_id = self.slots[last].id.as_str();
+                        if id.len() > 0 && last_id.len() > 0 && last_id != id {
+                            last + 1
+                        } else {
+                            last
+                        }
+                    }
+                }
+            }
+        };
+
+        while self.slots.len() <= index {
+            self.slots.push(Slot { used: false, id: String::new(), name: String::new(), args: String::new() });
+        }
+        self.slots[index].used = true;
+        if id.len() > 0 && self.slots[index].id.len() == 0 {
+            self.slots[index].id = String::from(id);
+        }
+
+        let function = match item.get("function") {
+            Some(f) => f,
+            None => return index,
+        };
+        if !is_object(function) {
+            return index;
+        }
+        // Some hosts repeat the whole name in every piece; do not double it.
+        let name = text_member(function, "name");
+        if name.len() > 0 && name != self.slots[index].name.as_str() {
+            self.slots[index].name.push_str(name);
+        }
+        if let Some(arguments) = function.get("arguments") {
+            match arguments {
+                Value::Str(piece) => self.slots[index].args.push_str(piece.as_str()),
+                Value::Obj(_) => {
+                    let whole = uc_json::stringify(arguments);
+                    self.slots[index].args.push_str(whole.as_str());
+                }
+                _ => {}
+            }
+        }
+        index
+    }
+
+    /// The calls in order. A call with no name is dropped; a missing id becomes call_<index>.
+    pub fn finish(&self) -> Vec<RawToolCall> {
+        let mut out: Vec<RawToolCall> = Vec::new();
+        let mut i: usize = 0;
+        while i < self.slots.len() {
+            let slot = &self.slots[i];
+            if slot.used && slot.name.len() > 0 {
+                let id = if slot.id.len() == 0 { format!("call_{}", i) } else { slot.id.clone() };
+                out.push(RawToolCall { id, name: slot.name.clone(), arguments: slot.args.clone() });
+            }
+            i += 1;
+        }
+        out
+    }
+}
+
+// ---------- repairing JSON ----------
+
+/// `{` or `[`.
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum FrameKind {
+    Object,
+    Array,
+}
+
+/// What comes next in a container.
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum FrameState {
+    Key,
+    Colon,
+    Value,
+    Next,
+}
+
+struct Frame {
+    kind: FrameKind,
+    /// what comes next in this container
+    state: FrameState,
+    /// index in the output of a comma that nothing has followed yet
+    last_comma: Option<usize>,
+}
+
+const WORDS: [&str; 3] = ["true", "false", "null"];
+const ESCAPES: &str = "\"\\/bfnrt";
+const ENDS_TOKEN: &str = " \n\r\t,:{}[]\"'";
+
+fn is_digit(c: u8) -> bool {
+    c >= b'0' && c <= b'9'
+}
+
+/// NUMBER: an optional `-`, then 0 or digits that do not start with 0, then an optional
+/// fraction and an optional exponent, and nothing else.
+fn is_number(b: &[u8]) -> bool {
+    let n = b.len();
+    let mut i: usize = 0;
+    if i < n && b[i] == b'-' {
+        i += 1;
+    }
+    if i >= n || !is_digit(b[i]) {
+        return false;
+    }
+    if b[i] == b'0' {
+        i += 1;
+    } else {
+        while i < n && is_digit(b[i]) {
+            i += 1;
+        }
+    }
+    if i < n && b[i] == b'.' {
+        i += 1;
+        if i >= n || !is_digit(b[i]) {
+            return false;
+        }
+        while i < n && is_digit(b[i]) {
+            i += 1;
+        }
+    }
+    if i < n && (b[i] == b'e' || b[i] == b'E') {
+        i += 1;
+        if i < n && (b[i] == b'+' || b[i] == b'-') {
+            i += 1;
+        }
+        if i >= n || !is_digit(b[i]) {
+            return false;
+        }
+        while i < n && is_digit(b[i]) {
+            i += 1;
+        }
+    }
+    i == n
+}
+
+/// HEX4: whether four hexadecimal digits stand at `from`.
+fn is_hex4(chars: &[char], from: usize) -> bool {
+    if from > chars.len() || chars.len() - from < 4 {
+        return false;
+    }
+    let mut k: usize = 0;
+    while k < 4 {
+        let u = chars[from + k] as u32;
+        let hex = (u >= 48 && u <= 57) || (u >= 65 && u <= 70) || (u >= 97 && u <= 102);
+        if !hex {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Whether the input ends less than four UTF-16 units after `from`, so a `\u` just before
+/// it was cut off. The page counts in those units, where a character beyond U+FFFF is two.
+fn ends_within_escape(chars: &[char], from: usize) -> bool {
+    let mut units: usize = 0;
+    let mut k = from;
+    while k < chars.len() && units < 4 {
+        units += if (chars[k] as u32) >= 0x10000 { 2 } else { 1 };
+        k += 1;
+    }
+    units < 4
+}
+
+fn has_char(set: &str, wanted: char) -> bool {
+    for ch in set.chars() {
+        if ch == wanted {
+            return true;
+        }
+    }
+    false
+}
+
+/// Whether `word` starts with `token` once its ASCII capitals are lowered. No other letter
+/// lowers to one of the letters of true, false and null.
+fn word_starts_with(word: &str, token: &[u8]) -> bool {
+    let w = word.as_bytes();
+    if token.len() > w.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < token.len() {
+        let c = token[i];
+        let lower = if c >= b'A' && c <= b'Z' { c + 32 } else { c };
+        if lower != w[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether the token is made only of what a number is written with: `-`, `+`, `.`, digits,
+/// `e` and `E`.
+fn is_number_like(b: &[u8]) -> bool {
+    if b.len() == 0 {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < b.len() {
+        let c = b[i];
+        if !(is_digit(c) || c == b'-' || c == b'+' || c == b'.' || c == b'e' || c == b'E') {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn fix_token(token: &str) -> String {
+    let b = token.as_bytes();
+    if is_number(b) || token == WORDS[0] || token == WORDS[1] || token == WORDS[2] {
+        return String::from(token);
+    }
+    let mut w: usize = 0;
+    while w < 3 {
+        if word_starts_with(WORDS[w], b) {
+            return String::from(WORDS[w]);
+        }
+        w += 1;
+    }
+    // a number cut off in the middle: "12.", "3e", "-"
+    let mut len = b.len();
+    while len > 0 && !is_number(&b[0..len]) {
+        len -= 1;
+    }
+    if len > 0 {
+        // a number is ASCII, so this cut is between characters
+        return String::from(&token[0..len]);
+    }
+    if is_number_like(b) {
+        return String::from("0");
+    }
+    uc_json::quote(token)
+}
+
+fn value_done(stack: &mut Vec<Frame>) {
+    let depth = stack.len();
+    if depth > 0 {
+        stack[depth - 1].state = FrameState::Next;
+    }
+}
+
+fn starting(stack: &mut Vec<Frame>) {
+    let depth = stack.len();
+    if depth > 0 {
+        stack[depth - 1].last_comma = None;
+    }
+}
+
+fn close_frame(frame: &Frame, out: &mut String) {
+    let open_end = frame.state == FrameState::Key || (frame.kind == FrameKind::Array && frame.state == FrameState::Value);
+    let mut after_comma = false;
+    if open_end {
+        if let Some(at) = frame.last_comma {
+            // Only white space was written after this comma, so it still stands at `at`.
+            out.remove(at);
+            after_comma = true;
+        }
+    }
+    if !after_comma {
+        if frame.kind == FrameKind::Object && frame.state == FrameState::Colon {
+            out.push_str(":null");
+        } else if frame.kind == FrameKind::Object && frame.state == FrameState::Value {
+            out.push_str("null");
+        }
+    }
+    out.push(if frame.kind == FrameKind::Object { '}' } else { ']' });
+}
+
+/// Makes cut-off or slightly wrong JSON parseable: closes an open string, drops a dangling
+/// backslash and trailing commas, gives a key with no value a null, quotes bare keys,
+/// accepts single quotes, and closes every open bracket. Text inside finished strings is
+/// never changed.
+pub fn repair_json(input: &str) -> String {
+    let mut chars: Vec<char> = Vec::new();
+    for ch in input.chars() {
+        chars.push(ch);
+    }
+    let mut out = String::new();
+    let mut stack: Vec<Frame> = Vec::new();
+    let mut in_string = false;
+    let mut quote = '"'; // the quote character of the string we are inside
+    let mut string_is_key = false;
+    let n = chars.len();
+    let mut i: usize = 0;
+
+    while i < n {
+        let ch = chars[i];
+
+        if in_string {
+            if ch == '\\' {
+                if i + 1 >= n {
+                    i += 1; // a backslash with nothing after it
+                    continue;
+                }
+                let next = chars[i + 1];
+                if next == 'u' {
+                    if is_hex4(&chars, i + 2) {
+                        let mut k = i;
+                        while k < i + 6 {
+                            out.push(chars[k]);
+                            k += 1;
+                        }
+                        i += 6;
+                    } else if ends_within_escape(&chars, i + 2) {
+                        i = n; // cut off inside \uXXXX
+                    } else {
+                        out.push_str("\\\\");
+                        i += 1;
+                    }
+                } else if has_char(ESCAPES, next) {
+                    out.push(ch);
+                    out.push(next);
+                    i += 2;
+                } else if next == '\'' {
+                    out.push('\'');
+                    i += 2;
+                } else {
+                    // not a JSON escape, like \d in a pattern: keep the backslash as a character
+                    out.push_str("\\\\");
+                    i += 1;
+                }
+                continue;
+            }
+            if ch == quote {
+                out.push('"');
+                in_string = false;
+                i += 1;
+                let depth = stack.len();
+                if string_is_key && depth > 0 {
+                    stack[depth - 1].state = FrameState::Colon;
+                } else {
+                    value_done(&mut stack);
+                }
+                continue;
+            }
+            let code = ch as u32;
+            if ch == '"' {
+                out.push_str("\\\""); // a double quote inside a single-quoted string
+            } else if ch == '\n' {
+                out.push_str("\\n");
+            } else if ch == '\r' {
+                out.push_str("\\r");
+            } else if ch == '\t' {
+                out.push_str("\\t");
+            } else if code < 32 {
+                let digits = "0123456789abcdef".as_bytes();
+                out.push_str("\\u00");
+                out.push(digits[(code / 16) as usize] as char);
+                out.push(digits[(code % 16) as usize] as char);
+            } else {
+                out.push(ch);
+            }
+            i += 1;
+            continue;
+        }
+
+        if ch == ' ' || ch == '\n' || ch == '\r' || ch == '\t' {
+            out.push(ch);
+            i += 1;
+            continue;
+        }
+        // The innermost open container, when there is one: its kind and what it expects.
+        let depth = stack.len();
+        let open = depth > 0;
+        let kind = if open { stack[depth - 1].kind } else { FrameKind::Array };
+        let state = if open { stack[depth - 1].state } else { FrameState::Next };
+        if ch == '"' || ch == '\'' {
+            in_string = true;
+            quote = ch;
+            string_is_key = open && kind == FrameKind::Object && state == FrameState::Key;
+            starting(&mut stack);
+            out.push('"');
+            i += 1;
+            continue;
+        }
+        if ch == '{' || ch == '[' {
+            starting(&mut stack);
+            if ch == '{' {
+                stack.push(Frame { kind: FrameKind::Object, state: FrameState::Key, last_comma: None });
+            } else {
+                stack.push(Frame { kind: FrameKind::Array, state: FrameState::Value, last_comma: None });
+            }
+            out.push(ch);
+            i += 1;
+            continue;
+        }
+        if ch == '}' || ch == ']' {
+            i += 1;
+            // a closer with nothing open is dropped
+            if let Some(frame) = stack.pop() {
+                close_frame(&frame, &mut out);
+                value_done(&mut stack);
+            }
+            continue;
+        }
+        if ch == ',' {
+            i += 1;
+            if open && state == FrameState::Next {
+                stack[depth - 1].last_comma = Some(out.len());
+                out.push(',');
+                stack[depth - 1].state = if kind == FrameKind::Object { FrameState::Key } else { FrameState::Value };
+            }
+            continue;
+        }
+        if ch == ':' {
+            i += 1;
+            if open && kind == FrameKind::Object && state == FrameState::Colon {
+                out.push(':');
+                stack[depth - 1].state = FrameState::Value;
+            }
+            continue;
+        }
+
+        let mut j = i;
+        while j < n && !has_char(ENDS_TOKEN, chars[j]) {
+            j += 1;
+        }
+        let mut token = String::new();
+        let mut k = i;
+        while k < j {
+            token.push(chars[k]);
+            k += 1;
+        }
+        i = j;
+        starting(&mut stack);
+        if open && kind == FrameKind::Object && state == FrameState::Key {
+            let key = uc_json::quote(token.as_str()); // a bare key
+            out.push_str(key.as_str());
+            stack[depth - 1].state = FrameState::Colon;
+        } else {
+            let fixed = fix_token(token.as_str());
+            out.push_str(fixed.as_str());
+            value_done(&mut stack);
+        }
+    }
+
+    if in_string {
+        out.push('"');
+        let depth = stack.len();
+        if string_is_key && depth > 0 {
+            stack[depth - 1].state = FrameState::Colon;
+        } else {
+            value_done(&mut stack);
+        }
+    }
+    while let Some(frame) = stack.pop() {
+        close_frame(&frame, &mut out);
+        value_done(&mut stack);
+    }
+    out
+}
+
+/// The arguments as a JSON object (`Value::Obj`), or a sentence that says what is wrong.
+pub type ArgsResult = Result<Value, String>;
+
+/// Whether JavaScript's `trim` and `\s` take this character: its white space and line ends.
+fn is_space(ch: char) -> bool {
+    let u = ch as u32;
+    (u >= 0x09 && u <= 0x0D)
+        || u == 0x20
+        || u == 0xA0
+        || u == 0x1680
+        || (u >= 0x2000 && u <= 0x200A)
+        || u == 0x2028
+        || u == 0x2029
+        || u == 0x202F
+        || u == 0x205F
+        || u == 0x3000
+        || u == 0xFEFF
+}
+
+/// JavaScript's `trim`: the text without the white space at its two ends.
+fn trim(text: &str) -> &str {
+    let mut start: usize = 0;
+    let mut end: usize = 0;
+    let mut seen = false;
+    for (at, ch) in text.char_indices() {
+        if !is_space(ch) {
+            if !seen {
+                start = at;
+                seen = true;
+            }
+            end = at + ch.len_utf8();
+        }
+    }
+    if !seen {
+        return "";
+    }
+    &text[start..end]
+}
+
+/// The first place at or after `from` where `needle` starts in `text`: JavaScript's
+/// `indexOf`. Every needle here is ASCII, so the place is between two characters.
+fn index_of(text: &str, needle: &str, from: usize) -> Option<usize> {
+    let t = text.as_bytes();
+    let p = needle.as_bytes();
+    if p.len() > t.len() {
+        return None;
+    }
+    let mut i = from;
+    while i <= t.len() - p.len() {
+        let mut k: usize = 0;
+        while k < p.len() && t[i + k] == p[k] {
+            k += 1;
+        }
+        if k == p.len() {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The last place where `needle` starts in `text`: JavaScript's `lastIndexOf`.
+fn last_index_of(text: &str, needle: &str) -> Option<usize> {
+    let t = text.as_bytes();
+    let p = needle.as_bytes();
+    if p.len() > t.len() {
+        return None;
+    }
+    let mut i = t.len() - p.len() + 1;
+    while i > 0 {
+        i -= 1;
+        let mut k: usize = 0;
+        while k < p.len() && t[i + k] == p[k] {
+            k += 1;
+        }
+        if k == p.len() {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// Whether `text` begins with `prefix`.
+fn starts_with(text: &str, prefix: &str) -> bool {
+    let t = text.as_bytes();
+    let p = prefix.as_bytes();
+    if p.len() > t.len() {
+        return false;
+    }
+    let mut k: usize = 0;
+    while k < p.len() {
+        if t[k] != p[k] {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Takes a Markdown code fence off text that is fenced as a whole.
+fn strip_fence(text: &str) -> &str {
+    if !starts_with(text, "```") {
+        return text;
+    }
+    let first_break = match index_of(text, "\n", 0) {
+        Some(at) => at,
+        None => return text,
+    };
+    let mut body = &text[first_break + 1..text.len()];
+    if let Some(end) = last_index_of(body, "```") {
+        body = &body[0..end];
+    }
+    trim(body)
+}
+
+/// JSON.parse that gives `None` where JavaScript throws.
+fn try_parse(text: &str) -> Option<Value> {
+    match uc_json::parse(text) {
+        Ok(v) => Some(v),
+        Err(_) => None,
+    }
+}
+
+/// Reads tool arguments. Accepts what models really send: fenced JSON, cut-off JSON, JSON
+/// inside a JSON string.
+pub fn parse_args(raw: &str) -> ArgsResult {
+    let text = strip_fence(trim(raw));
+    if text.len() == 0 {
+        return Ok(Value::Obj(Vec::new()));
+    }
+    let mut parsed = try_parse(text);
+    if parsed.is_none() {
+        let repaired = repair_json(text);
+        parsed = try_parse(repaired.as_str());
+    }
+    let mut value = match parsed {
+        Some(v) => v,
+        None => return Err(String::from("The arguments are not valid JSON.")),
+    };
+    let mut inner: Option<Value> = None;
+    if let Value::Str(s) = &value {
+        inner = try_parse(trim(s.as_str()));
+    }
+    if let Some(v) = inner {
+        if is_object(&v) {
+            value = v;
+        }
+    }
+    if is_object(&value) {
+        return Ok(value);
+    }
+    Err(String::from("The arguments must be a JSON object, like {\"path\": \"src/app.js\"}."))
+}
+
+// ---------- text protocol (web/src/engine/textproto.ts, ENGINE.md section 6) ----------
+//
+//   <tool_call>
+//   {"name": "read_file", "arguments": {"path": "src/app.ts"}}
+//   </tool_call>
+
+const OPEN_CALL: &str = "<tool_call>";
+const CLOSE_CALL: &str = "</tool_call>";
+const OPEN_FN: &str = "<function=";
+const CLOSE_FN: &str = "</function>";
+
+/// The part of `text` from byte `from` up to byte `to`, as a string of its own.
+fn slice(text: &str, from: usize, to: usize) -> String {
+    String::from(&text[from..to])
+}
+
+/// The member `key` of an object when it is there and not null: what `??` lets through.
+fn present<'a>(v: &'a Value, key: &str) -> Option<&'a Value> {
+    match v.get(key) {
+        Some(member) => {
+            if member.is_null() {
+                None
+            } else {
+                Some(member)
+            }
+        }
+        None => None,
+    }
+}
+
+/// The first of the members `keys` that is there and not null.
+fn first_present<'a>(v: &'a Value, keys: &[&str]) -> Option<&'a Value> {
+    let mut i: usize = 0;
+    while i < keys.len() {
+        if let Some(member) = present(v, keys[i]) {
+            return Some(member);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Whether `word` is written in `chars` from index `at` on.
+fn has_at(chars: &[char], at: usize, word: &str) -> bool {
+    let mut k = at;
+    for ch in word.chars() {
+        if k >= chars.len() || chars[k] != ch {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// The first name written as `"name": "…"`, `"tool": "…"` or `"function": "…"` in text that
+/// is not readable as JSON. It is the page's `"(?:name|tool|function)"\s*:\s*"([^"]+)"`.
+fn find_named(body: &str) -> Option<String> {
+    let mut chars: Vec<char> = Vec::new();
+    for ch in body.chars() {
+        chars.push(ch);
+    }
+    let n = chars.len();
+    let mut start: usize = 0;
+    while start < n {
+        let mut at: usize = 0;
+        if has_at(&chars, start, "\"name\"") || has_at(&chars, start, "\"tool\"") {
+            at = start + 6;
+        } else if has_at(&chars, start, "\"function\"") {
+            at = start + 10;
+        }
+        if at > 0 {
+            while at < n && is_space(chars[at]) {
+                at += 1;
+            }
+            if at < n && chars[at] == ':' {
+                at += 1;
+                while at < n && is_space(chars[at]) {
+                    at += 1;
+                }
+                if at < n && chars[at] == '"' {
+                    at += 1;
+                    let first = at;
+                    while at < n && chars[at] != '"' {
+                        at += 1;
+                    }
+                    // at least one character, and a quote that closes it
+                    if at < n && at > first {
+                        let mut name = String::new();
+                        let mut k = first;
+                        while k < at {
+                            name.push(chars[k]);
+                            k += 1;
+                        }
+                        return Some(name);
+                    }
+                }
+            }
+        }
+        start += 1;
+    }
+    None
+}
+
+/// The name of a call and its arguments as JSON text.
+struct CallBody {
+    name: String,
+    arguments: String,
+}
+
+/// Reads the inside of a <tool_call> block. Returns the name and the arguments as JSON text.
+fn read_call_body(body_text: &str) -> CallBody {
+    let body = strip_fence(trim(body_text));
+    let mut parsed = try_parse(body);
+    if parsed.is_none() {
+        let repaired = repair_json(body);
+        parsed = try_parse(repaired.as_str());
+    }
+    if let Some(value) = &parsed {
+        if is_object(value) {
+            let mut name = first_present(value, &["name", "tool", "function"]);
+            let mut args = first_present(value, &["arguments", "parameters", "args", "input"]);
+            if let Some(holder) = name {
+                if is_object(holder) {
+                    // {"function": {"name": ..., "arguments": ...}}
+                    if args.is_none() {
+                        args = first_present(holder, &["arguments", "parameters"]);
+                    }
+                    name = holder.get("name");
+                }
+            }
+            let name_text: &str = match name {
+                Some(n) => match n.as_str() {
+                    Some(s) => s,
+                    None => "",
+                },
+                None => "",
+            };
+            if name_text.len() > 0 {
+                let arguments = match args {
+                    Some(a) => match a {
+                        Value::Str(s) => s.clone(),
+                        Value::Obj(_) => uc_json::stringify(a),
+                        _ => String::from("{}"),
+                    },
+                    None => String::from("{}"),
+                };
+                return CallBody { name: String::from(name_text), arguments };
+            }
+        }
+    }
+    // Not readable as a call. Keep what there is, so the model can be told its arguments were not valid.
+    let name = match find_named(body) {
+        Some(found) => found,
+        None => String::from("unknown"),
+    };
+    CallBody { name, arguments: String::from(body) }
+}
+
+/// Whether `word` stands in `b` at index `at`.
+fn stands_at(b: &[u8], word: &str, at: usize) -> bool {
+    let w = word.as_bytes();
+    if at > b.len() || b.len() - at < w.len() {
+        return false;
+    }
+    let mut k: usize = 0;
+    while k < w.len() {
+        if b[at + k] != w[k] {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Whether the bytes of `text` from `from` to its end are the start of `tag`.
+fn tag_starts_with(tag: &str, text: &[u8], from: usize) -> bool {
+    let t = tag.as_bytes();
+    let len = text.len() - from;
+    if len > t.len() {
+        return false;
+    }
+    let mut k: usize = 0;
+    while k < len {
+        if t[k] != text[from + k] {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// The longest end of `text` that could be the start of an opening tag. That part is held
+/// back until more arrives.
+fn held_back(text: &str) -> usize {
+    let b = text.as_bytes();
+    let longest = if OPEN_CALL.len() > OPEN_FN.len() { OPEN_CALL.len() } else { OPEN_FN.len() };
+    let max = if b.len() < longest - 1 { b.len() } else { longest - 1 };
+    let mut n = max;
+    while n > 0 {
+        let from = b.len() - n;
+        if tag_starts_with(OPEN_CALL, b, from) || tag_starts_with(OPEN_FN, b, from) {
+            return n;
+        }
+        n -= 1;
+    }
+    0
+}
+
+pub struct TextProtoResult {
+    /// the reply with the call blocks taken out
+    pub text: String,
+    pub calls: Vec<RawToolCall>,
+}
+
+/// Where the parser is: in plain text, inside <tool_call>, or inside <function=NAME>.
+#[derive(Copy, Clone, PartialEq, Eq)]
+enum ProtoState {
+    Text,
+    Call,
+    Function,
+}
+
+/// Feed it the reply as it streams. It gives back the text that is safe to show, and at the
+/// end the calls.
+pub struct TextProtoParser {
+    buf: String,
+    state: ProtoState,
+    fn_name: String,
+    shown: String,
+    calls: Vec<RawToolCall>,
+    /// how far into `buf` the search for the closing tag has got, and whether that point is
+    /// inside a JSON string
+    scan_at: usize,
+    in_string: bool,
+    escaped: bool,
+}
+
+impl TextProtoParser {
+    pub fn new() -> TextProtoParser {
+        TextProtoParser {
+            buf: String::new(),
+            state: ProtoState::Text,
+            fn_name: String::new(),
+            shown: String::new(),
+            calls: Vec::new(),
+            scan_at: 0,
+            in_string: false,
+            escaped: false,
+        }
+    }
+
+    /// Returns the new text to show (never part of a call block).
+    pub fn feed(&mut self, chunk: &str) -> String {
+        self.buf.push_str(chunk);
+        let mut visible = String::new();
+        loop {
+            let len = self.buf.len();
+            if self.state == ProtoState::Text {
+                let a = index_of(self.buf.as_str(), OPEN_CALL, 0);
+                let b = index_of(self.buf.as_str(), OPEN_FN, 0);
+                if a.is_none() && b.is_none() {
+                    let keep = held_back(self.buf.as_str());
+                    visible.push_str(slice(self.buf.as_str(), 0, len - keep).as_str());
+                    self.buf = slice(self.buf.as_str(), len - keep, len);
+                    break;
+                }
+                // The tag that comes first. The two cannot start at the same place.
+                let mut at: usize = 0;
+                let mut is_call = false;
+                if let Some(x) = a {
+                    at = x;
+                    is_call = true;
+                }
+                if let Some(y) = b {
+                    if !is_call || y < at {
+                        at = y;
+                        is_call = false;
+                    }
+                }
+                visible.push_str(slice(self.buf.as_str(), 0, at).as_str());
+                if is_call {
+                    self.buf = slice(self.buf.as_str(), at + OPEN_CALL.len(), len);
+                    self.state = ProtoState::Call;
+                    self.reset_scan();
+                } else {
+                    let close = match index_of(self.buf.as_str(), ">", at) {
+                        Some(c) => c,
+                        None => {
+                            self.buf = slice(self.buf.as_str(), at, len); // the name is not complete yet
+                            break;
+                        }
+                    };
+                    let name = slice(self.buf.as_str(), at + OPEN_FN.len(), close);
+                    self.fn_name = String::from(trim(name.as_str()));
+                    self.buf = slice(self.buf.as_str(), close + 1, len);
+                    self.state = ProtoState::Function;
+                    self.reset_scan();
+                }
+            } else {
+                let closer = if self.state == ProtoState::Call { CLOSE_CALL } else { CLOSE_FN };
+                let end = match self.find_closer(closer) {
+                    Some(e) => e,
+                    None => break,
+                };
+                let body = slice(self.buf.as_str(), 0, end);
+                self.take(body.as_str());
+                self.buf = slice(self.buf.as_str(), end + closer.len(), len);
+                self.state = ProtoState::Text;
+                self.reset_scan();
+            }
+        }
+        self.shown.push_str(visible.as_str());
+        visible
+    }
+
+    fn reset_scan(&mut self) {
+        self.scan_at = 0;
+        self.in_string = false;
+        self.escaped = false;
+    }
+
+    /// The closing tag of the block being read, or `None` when it has not arrived. A closing
+    /// tag written inside a JSON string does not count: a file whose text mentions
+    /// "</tool_call>" must not end the call that writes it. The scan carries on from where
+    /// the last one stopped, so a long block is read once, not once per chunk.
+    fn find_closer(&mut self, closer: &str) -> Option<usize> {
+        let mut i = self.scan_at;
+        let mut in_string = self.in_string;
+        let mut escaped = self.escaped;
+        let mut found: Option<usize> = None;
+        let b = self.buf.as_bytes();
+        while i < b.len() {
+            let c = b[i];
+            if in_string {
+                if escaped {
+                    escaped = false;
+                } else if c == 92 {
+                    escaped = true;
+                } else if c == 34 {
+                    in_string = false;
+                }
+            } else if c == 34 {
+                in_string = true;
+            } else if c == 60 {
+                if stands_at(b, closer, i) {
+                    found = Some(i);
+                    break;
+                }
+                // the start of a closing tag at the very end: wait for the rest of it
+                if b.len() - i < closer.len() && tag_starts_with(closer, b, i) {
+                    break;
+                }
+            }
+            i += 1;
+        }
+        self.scan_at = i;
+        self.in_string = in_string;
+        self.escaped = escaped;
+        found
+    }
+
+    /// Call when the reply ends. A block that was never closed still counts as a call.
+    pub fn finish(&mut self) -> TextProtoResult {
+        // A block whose JSON never closed a quote hides its own closing tag from the scan
+        // above. Fall back to the first closing tag as written, so the text and the calls
+        // after it are not swallowed.
+        while self.state != ProtoState::Text {
+            let closer = if self.state == ProtoState::Call { CLOSE_CALL } else { CLOSE_FN };
+            let end = match index_of(self.buf.as_str(), closer, 0) {
+                Some(e) => e,
+                None => break,
+            };
+            let rest = slice(self.buf.as_str(), end + closer.len(), self.buf.len());
+            let body = slice(self.buf.as_str(), 0, end);
+            self.take(body.as_str());
+            self.buf = String::new();
+            self.state = ProtoState::Text;
+            self.reset_scan();
+            self.feed(rest.as_str());
+        }
+        let rest = self.buf.clone();
+        if self.state == ProtoState::Text {
+            self.shown.push_str(rest.as_str());
+        } else if trim(rest.as_str()).len() > 0 || self.state == ProtoState::Function {
+            self.take(rest.as_str());
+        }
+        self.buf = String::new();
+        self.state = ProtoState::Text;
+        TextProtoResult { text: self.shown.clone(), calls: self.calls.clone() }
+    }
+
+    fn take(&mut self, body: &str) {
+        let id = format!("call_t{}", self.calls.len());
+        if self.state == ProtoState::Function {
+            let text = strip_fence(trim(body));
+            let name = if self.fn_name.len() == 0 { String::from("unknown") } else { self.fn_name.clone() };
+            let arguments = if text.len() == 0 { String::from("{}") } else { String::from(text) };
+            self.calls.push(RawToolCall { id, name, arguments });
+            return;
+        }
+        let CallBody { name, arguments } = read_call_body(body);
+        self.calls.push(RawToolCall { id, name, arguments });
+    }
+}
+
+/// A reply split into what the model thought and what it said.
+pub struct ThinkSplit {
+    pub reasoning: String,
+    pub text: String,
+}
+
+/// Moves <think>…</think> blocks (also one left open at the end) out of the text.
+pub fn split_think(text: &str) -> ThinkSplit {
+    let mut reasoning = String::new();
+    let mut out = String::new();
+    let mut from: usize = 0;
+    loop {
+        let open = match index_of(text, "<think>", from) {
+            Some(at) => at,
+            None => {
+                out.push_str(&text[from..text.len()]);
+                break;
+            }
+        };
+        out.push_str(&text[from..open]);
+        let close = match index_of(text, "</think>", open) {
+            Some(at) => at,
+            None => {
+                reasoning.push_str(&text[open + 7..text.len()]);
+                break;
+            }
+        };
+        reasoning.push_str(&text[open + 7..close]);
+        from = close + 8;
+    }
+    ThinkSplit { reasoning: String::from(trim(reasoning.as_str())), text: out }
+}
+
+/// A call, the way the model is asked to write it. Used to put the history back into this
+/// format.
+pub fn render_tool_call(call: &ToolCall) -> String {
+    let mut out = String::from(OPEN_CALL);
+    out.push_str("\n{\"name\":");
+    out.push_str(uc_json::quote(call.name.as_str()).as_str());
+    out.push_str(",\"arguments\":");
+    out.push_str(uc_json::stringify(&call.args).as_str());
+    out.push_str("}\n");
+    out.push_str(CLOSE_CALL);
+    out
+}
+
+/// A tool's answer, as the next user message.
+pub fn render_tool_result(name: &str, content: &str, is_error: bool) -> String {
+    let mut out = String::from("<tool_response name=\"");
+    out.push_str(name);
+    out.push('"');
+    if is_error {
+        out.push_str(" error=\"true\"");
+    }
+    out.push_str(">\n");
+    out.push_str(content);
+    out.push_str("\n</tool_response>");
+    out
+}
+
+/// The part of the system prompt that teaches the format and lists the tools.
+pub fn text_proto_instructions(tools: &[ToolSpec]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    lines.push(String::from("# Tools"));
+    lines.push(String::new());
+    lines.push(String::from("To use a tool, write a block like this in your reply, and nothing after it:"));
+    lines.push(String::new());
+    lines.push(String::from(OPEN_CALL));
+    lines.push(String::from("{\"name\": \"tool_name\", \"arguments\": {\"key\": \"value\"}}"));
+    lines.push(String::from(CLOSE_CALL));
+    lines.push(String::new());
+    lines.push(String::from("Rules:"));
+    lines.push(String::from("- The block holds one JSON object with \"name\" and \"arguments\". The JSON must be valid: double quotes, no comments."));
+    lines.push(String::from("- You may write several blocks in one reply. They run in order."));
+    lines.push(String::from("- After your blocks, stop. The results arrive in the next message inside <tool_response> tags."));
+    lines.push(String::from("- Never write a <tool_response> yourself, and never invent a result."));
+    lines.push(String::from("- When you need no tool, just answer."));
+    lines.push(String::new());
+    lines.push(String::from("The tools:"));
+    let mut i: usize = 0;
+    while i < tools.len() {
+        let tool = &tools[i];
+        lines.push(String::new());
+        lines.push(format!("## {}", tool.name));
+        lines.push(tool.description.clone());
+        lines.push(format!("Arguments (JSON Schema): {}", uc_json::stringify(&tool.parameters)));
+        i += 1;
+    }
+    join_lines(&lines)
+}

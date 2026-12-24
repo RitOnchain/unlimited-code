@@ -1,0 +1,824 @@
+{
+ "_about": "Our own checks on top of the awesome-free-ai-apis list. tools/sync-catalog.mjs merges this into web/src/data/catalog.json.",
+ "checked": "2026-12-24",
+ "method": "From a real Chrome on a plain https page: GET {base}/models and POST {base}/chat/completions with a made-up key. A readable HTTP status means the API answers a web page (CORS); a failed fetch while a no-cors request gets through means it does not.",
+ "browser": {
+  "agnes-ai": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "ai-horde": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/400/o"
+  },
+  "aion-labs": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "cohere": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "freeinference": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "google-ai-studio": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "400/400/o"
+  },
+  "groq": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "iflytek-spark-lite": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "kado": {
+   "chat": "no",
+   "models": "yes",
+   "probe": "200/E/o"
+  },
+  "kilo-ai-gateway": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "llm-kiwi": {
+   "chat": "unknown",
+   "models": "unknown",
+   "probe": "T/T/T"
+  },
+  "mixlayer": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "modelscope": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/400/o"
+  },
+  "nlp-cloud": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "nous-portal": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/404/o"
+  },
+  "nvidia-nim": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "opentyphoon": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "ovh-ai-endpoints": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "403/403/o"
+  },
+  "plugsky": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "pollinations-ai": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/400/o"
+  },
+  "routeway": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "sea-lion-api": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "sensenova": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "siliconflow": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "z-ai": {
+   "chat": "no",
+   "models": "yes",
+   "probe": "401/E/o"
+  },
+  "zhipu-bigmodel": {
+   "chat": "no",
+   "models": "yes",
+   "probe": "401/E/o"
+  },
+  "aihubmix": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "amd-radeon-cloud": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "axforge": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "bazaarlink": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "bytez": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "cheapllm": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "gonka-broker": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "hanzo-ai": {
+   "chat": "yes",
+   "models": "unknown",
+   "probe": "T/401/T"
+  },
+  "inferbase": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "inpherio": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "kiosapi-id": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "llmtr": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "meganova-ai": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "moark": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "openrouter": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "orcarouter": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "requesty": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "403/403/o"
+  },
+  "runcrate": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "sail-research": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "simplellm": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "token-harbor": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "vercel-ai-gateway": {
+   "chat": "no",
+   "models": "yes",
+   "probe": "401/E/o"
+  },
+  "zro": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "amd-token-lab": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "baseten": {
+   "chat": "yes",
+   "models": "no",
+   "probe": "E/401/o"
+  },
+  "bf16": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "cerebras": {
+   "chat": "no",
+   "models": "yes",
+   "probe": "401/E/o"
+  },
+  "dahl-inference": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "fireworks-ai": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/404/o"
+  },
+  "friendli-ai": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "hpc-ai-model-apis": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "hyperbolic": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "inception-labs": {
+   "chat": "yes",
+   "models": "no",
+   "probe": "E/400/o"
+  },
+  "novita-ai": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "qwen": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "regolo-ai": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "sarvam-ai": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/403/o"
+  },
+  "scaleway-generative-apis": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "uncensoredlabs": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "vlm-run-gateway": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "volcengine-ark": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "baichuan-ai": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "anyapi": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "novai": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "synap": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "200/401/o"
+  },
+  "blockrun": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "merkium": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "munito": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "logfare": {
+   "chat": "no",
+   "models": "no",
+   "probe": "E/E/o"
+  },
+  "beatapi": {
+   "chat": "yes",
+   "models": "yes",
+   "probe": "401/401/o"
+  },
+  "wallaby": {
+   "chat": "yes",
+   "models": "no",
+   "probe": "E/401/o"
+  }
+ },
+ "keyless": {
+  "kilo-ai-gateway": {
+   "auth": "optional",
+   "discover": "kilo",
+   "limits": {
+    "rph": 200
+   },
+   "limitsText": "200 requests an hour per IP on free models, no account needed",
+   "note": "Send no Authorization header when no key is saved. Verified with real tool calls and streaming on 2026-12-24.",
+   "trains": true
+  },
+  "blockrun": {
+   "auth": "none",
+   "discover": "openai",
+   "note": "No key needed, but it does not answer web pages. Works through the self-host bridge.",
+   "trains": true
+  },
+  "ovh-ai-endpoints": {
+   "auth": "optional",
+   "discover": "openai",
+   "note": "Without a key we got one request per model, then HTTP 429 until the end of the month (checked 2026-12-24). Not used for automatic routing without a key.",
+   "autoRoute": false,
+   "limitsText": "Without a key: one request per model, then a wait until the end of the month (checked 24 Dec 2026). With a key: 400 requests a minute, pay-as-you-go"
+  }
+ },
+ "limits": {
+  "groq": {
+   "rpm": 30,
+   "rpd": 1000,
+   "tpm": 8000,
+   "tpd": 200000
+  },
+  "openrouter": {
+   "rpm": 20,
+   "rpd": 50
+  },
+  "cohere": {
+   "rpm": 20
+  },
+  "routeway": {
+   "rpm": 5,
+   "rpd": 200
+  },
+  "plugsky": {
+   "rpm": 30,
+   "rpd": 500
+  },
+  "z-ai": {
+   "rpm": 60,
+   "rpd": 1000
+  },
+  "kado": {
+   "rpm": 60
+  },
+  "sea-lion-api": {
+   "rpm": 10
+  },
+  "aihubmix": {
+   "rpm": 5,
+   "rpd": 100,
+   "tpd": 1000000
+  },
+  "requesty": {
+   "rpm": 20,
+   "rpd": 200
+  },
+  "hanzo-ai": {
+   "rpd": 50
+  },
+  "orcarouter": {
+   "rpm": 10,
+   "rpd": 50
+  },
+  "bazaarlink": {
+   "rpm": 10
+  },
+  "kiosapi-id": {
+   "rpm": 5,
+   "rpd": 50
+  },
+  "token-harbor": {
+   "rpm": 60,
+   "rph": 1800
+  },
+  "synap": {
+   "rpm": 10,
+   "tpd": 100000
+  },
+  "nvidia-nim": {
+   "rpm": 40
+  },
+  "merkium": {
+   "rpm": 30
+  },
+  "inferbase": {
+   "rpd": 100
+  }
+ },
+ "discover": {
+  "openrouter": "openrouter"
+ },
+ "_rank_about": "rank is 0-100: how well a model family does as a coding agent. First match wins; matched against the lower-cased model id. Unmatched chat models get 40. The first ten rows come from the run recorded under \"measured\"; the rest are starting values.",
+ "rank": [
+  [
+   "kilo-auto/free",
+   80
+  ],
+  [
+   "nemotron-3.5-super",
+   74
+  ],
+  [
+   "nemotron-3.5-lightning",
+   72
+  ],
+  [
+   "flint",
+   70
+  ],
+  [
+   "solar-mini",
+   66
+  ],
+  [
+   "nemotron-3-nano-omni",
+   62
+  ],
+  [
+   "nemotron-3-ultra",
+   60
+  ],
+  [
+   "openrouter/free",
+   58
+  ],
+  [
+   "beam",
+   50
+  ],
+  [
+   "lfm",
+   30
+  ],
+  [
+   "coder",
+   76
+  ],
+  [
+   "codestral",
+   74
+  ],
+  [
+   "devstral",
+   74
+  ],
+  [
+   "laguna",
+   70
+  ],
+  [
+   "intellect",
+   68
+  ],
+  [
+   "qwen3.5-397b",
+   72
+  ],
+  [
+   "deepseek-v4",
+   72
+  ],
+  [
+   "deepseek",
+   66
+  ],
+  [
+   "glm-5",
+   72
+  ],
+  [
+   "glm-4.7",
+   66
+  ],
+  [
+   "glm-4.6",
+   62
+  ],
+  [
+   "glm-4.5",
+   58
+  ],
+  [
+   "gpt-oss-120b",
+   68
+  ],
+  [
+   "gemini-3.8",
+   72
+  ],
+  [
+   "gemini-3",
+   68
+  ],
+  [
+   "gemini",
+   62
+  ],
+  [
+   "minimax-m3",
+   68
+  ],
+  [
+   "kimi",
+   68
+  ],
+  [
+   "qwen3.8",
+   66
+  ],
+  [
+   "qwen3.6",
+   64
+  ],
+  [
+   "qwen3",
+   60
+  ],
+  [
+   "mistral-large",
+   62
+  ],
+  [
+   "gemma-4-31b",
+   58
+  ],
+  [
+   "gemma-4",
+   54
+  ],
+  [
+   "nemotron",
+   56
+  ],
+  [
+   "particle",
+   56
+  ],
+  [
+   "step-5",
+   56
+  ],
+  [
+   "inkling",
+   54
+  ],
+  [
+   "llama-3.3-70b",
+   52
+  ],
+  [
+   "llama-3_3-70b",
+   52
+  ],
+  [
+   "gpt-oss-20b",
+   50
+  ],
+  [
+   "mistral-small",
+   48
+  ],
+  [
+   "command",
+   48
+  ],
+  [
+   "llama",
+   42
+  ],
+  [
+   "toolcall",
+   35
+  ],
+  [
+   "guard",
+   0
+  ],
+  [
+   "embed",
+   0
+  ],
+  [
+   "whisper",
+   0
+  ],
+  [
+   "tts",
+   0
+  ],
+  [
+   "rerank",
+   0
+  ],
+  [
+   "ocr",
+   0
+  ],
+  [
+   "lyria",
+   0
+  ]
+ ],
+ "exclude_models": [
+  "guard",
+  "embed",
+  "whisper",
+  "tts",
+  "rerank",
+  "ocr",
+  "lyria",
+  "stable-diffusion",
+  "bge-",
+  "translate",
+  "summarise",
+  "colbert"
+ ],
+ "local": [
+  {
+   "id": "ollama",
+   "name": "Ollama (on this computer)",
+   "baseUrl": "http://localhost:11434/v1",
+   "discover": "ollama",
+   "keyUrl": "https://ollama.com",
+   "note": "Unlimited and private. Start it with OLLAMA_ORIGINS set to this site so the page may call it."
+  },
+  {
+   "id": "lmstudio",
+   "name": "LM Studio (on this computer)",
+   "baseUrl": "http://localhost:1234/v1",
+   "discover": "openai",
+   "keyUrl": "https://lmstudio.ai",
+   "note": "Unlimited and private. Turn on the local server and CORS in LM Studio."
+  }
+ ],
+ "measured": {
+  "date": "2026-12-24",
+  "where": "Kilo AI Gateway, no key, from a real Chrome on a plain https page",
+  "task": "A four-file project with one bug (average() divides by length + 1). The model had four tools (list_dir, read_file, edit_file, write_file), native function calling, at most 10 steps. Pass = the edited code returns the right value and a CHANGELOG.md was written.",
+  "results": [
+   {
+    "model": "kilo-auto/free",
+    "pass": true,
+    "seconds": 9,
+    "steps": 7,
+    "note": "served by upstage/solar-mini-4-5-free"
+   },
+   {
+    "model": "upstage/solar-mini-4-5-free",
+    "pass": true,
+    "seconds": 8,
+    "steps": 7
+   },
+   {
+    "model": "liquid/lfm-3-1.7b:free",
+    "pass": true,
+    "seconds": 8,
+    "steps": 9
+   },
+   {
+    "model": "nvidia/nemotron-3.5-lightning:free",
+    "pass": true,
+    "seconds": 13,
+    "steps": 6
+   },
+   {
+    "model": "nvidia/nemotron-3.5-super-vl:free",
+    "pass": true,
+    "seconds": 16,
+    "steps": 6
+   },
+   {
+    "model": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free",
+    "pass": true,
+    "seconds": 21,
+    "steps": 5
+   },
+   {
+    "model": "recursive/flint-v1.1:free",
+    "pass": true,
+    "seconds": 55,
+    "steps": 10
+   },
+   {
+    "model": "openrouter/free",
+    "pass": true,
+    "seconds": 61,
+    "steps": 8
+   },
+   {
+    "model": "reflection/beam-contributor",
+    "pass": true,
+    "seconds": 129,
+    "steps": 7
+   },
+   {
+    "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+    "pass": false,
+    "note": "not available: the host answered 404"
+   },
+   {
+    "model": "prime-intellect/intellect-4:free",
+    "pass": false,
+    "note": "not available: rate-limited upstream (429)"
+   },
+   {
+    "model": "particle-ai/particle-1:free",
+    "pass": false,
+    "note": "not available: rate-limited upstream (429) after one step"
+   },
+   {
+    "model": "stealth/glyph-cluster",
+    "pass": false,
+    "note": "not available: 503"
+   },
+   {
+    "model": "scaledown/toolcall:free",
+    "pass": false,
+    "note": "not available: 504 inside an HTTP 200 reply"
+   }
+  ],
+  "summary": "9 of 14 free models finished the task. The other 5 were not available at the time. No model sent malformed tool arguments."
+ }
+}

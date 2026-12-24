@@ -1,0 +1,266 @@
+/* A model's reply. Everything is sized for a narrow column; wide things scroll inside themselves. */
+.chat-md {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.chat-md-block {
+  min-width: 0;
+}
+.chat-md-block + .chat-md-block {
+  margin-top: 10px;
+}
+.chat-md p {
+  margin: 0;
+}
+.chat-md p + p,
+.chat-md p + ul,
+.chat-md p + ol,
+.chat-md ul + p,
+.chat-md ol + p {
+  margin-top: 8px;
+}
+.chat-md .md-plain {
+  white-space: pre-wrap;
+}
+.chat-md h1,
+.chat-md h2,
+.chat-md h3,
+.chat-md h4,
+.chat-md h5,
+.chat-md h6 {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.chat-md h1 {
+  font-size: 16px;
+}
+.chat-md h2 {
+  font-size: 15px;
+}
+.chat-md h5,
+.chat-md h6 {
+  color: var(--text-2);
+}
+.chat-md strong {
+  font-weight: 650;
+}
+.chat-md a {
+  color: var(--chat-accent-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-underline-offset: 2px;
+}
+.chat-md a:hover {
+  text-decoration-color: currentColor;
+}
+.chat-md ul,
+.chat-md ol {
+  margin: 0;
+  padding-left: 22px;
+}
+.chat-md li + li {
+  margin-top: 3px;
+}
+.chat-md li > ul,
+.chat-md li > ol {
+  margin-top: 3px;
+}
+.chat-md li::marker {
+  color: var(--chat-faint);
+}
+.chat-md blockquote {
+  margin: 0;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--line-2);
+  color: var(--text-2);
+}
+.chat-md hr {
+  height: 1px;
+  margin: 4px 0;
+  border: 0;
+  background: var(--line);
+}
+
+/* inline code */
+.chat-md code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--bg-3);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+.chat-md .chat-md-file {
+  color: var(--chat-accent-text);
+  cursor: pointer;
+}
+.chat-md .chat-md-file:hover {
+  text-decoration: underline;
+}
+
+/* code block: a header drawn by the view, then the code, in one frame */
+.chat-md-codehead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-height: 30px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: var(--r-m) var(--r-m) 0 0;
+  background: var(--bg-2);
+  color: var(--chat-faint);
+  font-size: 12px;
+}
+.chat-md-copy {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--r-s);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.chat-md-copy:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.chat-md pre {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--chat-code-bg);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  font-size: 12.5px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+.chat-md .chat-md-codehead + pre {
+  border-radius: 0 0 var(--r-m) var(--r-m);
+}
+.chat-md pre:focus-visible {
+  outline-offset: -2px;
+}
+.chat-md pre code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+.chat-md li > pre,
+.chat-md li > .chat-md-codehead {
+  margin-top: 6px;
+}
+
+/* tables scroll sideways on their own instead of widening the page */
+.chat-md table {
+  display: block;
+  max-width: 100%;
+  width: max-content;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.chat-md th,
+.chat-md td {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+.chat-md th {
+  background: var(--bg-2);
+  font-weight: 650;
+  white-space: nowrap;
+}
+.chat-md .md-right {
+  text-align: right;
+}
+.chat-md .md-center {
+  text-align: center;
+}
+
+/* task list boxes, drawn instead of form controls */
+.chat-md .md-check {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  margin-right: 2px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 3px;
+  vertical-align: -2px;
+}
+.chat-md .md-check.md-on {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--chat-code-bg);
+}
+
+/* syntax colours: the theme's own hues, mixed to stay readable on the code background */
+.chat-md .tok-k {
+  color: var(--chat-accent-text);
+}
+.chat-md .tok-s {
+  color: var(--chat-ok-text);
+}
+.chat-md .tok-n {
+  color: var(--chat-warn-text);
+}
+.chat-md .tok-c {
+  color: var(--chat-faint);
+  font-style: italic;
+}
+.chat-md .tok-t,
+.chat-md .tok-f {
+  color: var(--chat-info-text);
+}
+.chat-md .tok-r {
+  color: var(--chat-err-text);
+}
+.chat-md .tok-p {
+  color: var(--text);
+}
+.chat-md .tok-o {
+  color: var(--text-2);
+}
+
+/* the caret at the end of a reply that is still arriving */
+.chat-md.is-streaming > .chat-md-block:last-child > :is(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after,
+.chat-md.is-streaming > .chat-md-block:last-child > :is(ul, ol):last-child > li:last-child::after,
+.chat-md.is-streaming > .chat-md-block:last-child > pre:last-child > code::after,
+.chat-caret {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 2px;
+  border-radius: 1.5px;
+  background: var(--accent);
+  vertical-align: -0.18em;
+  animation: chat-blink 1s steps(2, start) infinite;
+}
+@keyframes chat-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (pointer: coarse) {
+  .chat-md-codehead {
+    min-height: 36px;
+  }
+  .chat-md-copy {
+    height: var(--tap);
+    min-width: 60px;
+    margin: -4px -2px -4px 0;
+  }
+}

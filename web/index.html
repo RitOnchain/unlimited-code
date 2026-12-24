@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#1a1816" />
+    <meta name="referrer" content="no-referrer" />
+    <!-- Scripts and styles only from this site. Network calls go to the model provider the visitor picks (any https host,
+         since they can add their own), to GitHub for imports, and to localhost for local models and the bridge.
+         The only frame is this site's own sandbox.html, shown sandboxed: project code runs there, not in this page. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; frame-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Unlimited Code: the free coding agent in your browser</title>
+    <meta name="description" content="A free, open-source Claude Code alternative that runs in your browser. No sign-up. Open a folder or a GitHub repo, pick a free model and start coding." />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>Unlimited Code needs JavaScript: the whole app runs in your browser.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

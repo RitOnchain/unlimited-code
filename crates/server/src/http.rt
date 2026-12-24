@@ -1,0 +1,732 @@
+//! HTTP/1.1, one request per connection: reading the request head and body, writing the
+//! reply, and the pure checks on request lines, headers, hosts, origins, tokens and
+//! percent-encoding.
+//!
+//! In this dialect a bad index or an overflow stops the whole program, so every index
+//! here is checked against the length before it is used.
+
+#![dialect(Rust)]
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::time::{Duration, Instant};
+
+/// Request line and headers together: 16 kB (docs/BRIDGE_API.md, rule 7).
+pub const MAX_HEAD_BYTES: usize = 16_384;
+/// Request bodies: 20 MB.
+pub const MAX_BODY_BYTES: usize = 20_971_520;
+/// The head must arrive within this many seconds, however slowly it trickles in.
+const HEAD_SECONDS: u64 = 15;
+/// The body must arrive within this many seconds.
+const BODY_SECONDS: u64 = 60;
+/// After an early answer, at most this much of an unread body is read and thrown away.
+const DRAIN_BYTES: usize = 67_108_864;
+const DRAIN_SECONDS: u64 = 10;
+
+/// Sent with every API answer and with index.html.
+pub const NO_STORE: &str = "Cache-Control: no-store\r\n";
+/// Sent with a 405: the methods that the page takes, and those that the API takes.
+pub const ALLOW_PAGE: &str = "Cache-Control: no-store\r\nAllow: GET, HEAD\r\n";
+pub const ALLOW_API: &str = "Cache-Control: no-store\r\nAllow: GET, POST, PUT, DELETE\r\n";
+
+pub struct Head {
+    pub method: String,
+    /// The request target up to its '?', still percent-encoded.
+    pub path: String,
+    /// What follows the '?', still percent-encoded.
+    pub query: String,
+    /// The Host header in lower case, or "" when there was none.
+    pub host: String,
+    /// The Origin header in lower case. `has_origin` says whether one was sent.
+    pub origin: String,
+    pub has_origin: bool,
+    /// The x-uc-token header as it was sent.
+    pub token: String,
+    /// The Content-Length. `length_too_long` is set when it has more digits than fit.
+    pub content_length: u64,
+    pub length_too_long: bool,
+    /// The client waits for "100 Continue" before it sends the body.
+    pub expects_continue: bool,
+    /// Body bytes that arrived together with the head.
+    pub early: Vec<u8>,
+}
+
+/// What reading a request head produced.
+pub enum HeadOutcome {
+    Head(Head),
+    /// A malformed or unsupported request: answer with this status, error code and message.
+    Reject(&'static str, &'static str, &'static str),
+    /// The client sent nothing or went away: close quietly.
+    Closed,
+}
+
+pub enum BodyOutcome {
+    Body(Vec<u8>),
+    Reject(&'static str, &'static str, &'static str),
+}
+
+pub struct Reply {
+    /// For example "200 OK".
+    pub status: &'static str,
+    pub content_type: &'static str,
+    /// Further header lines, each ending in "\r\n".
+    pub extra: &'static str,
+    pub body: Vec<u8>,
+}
+
+pub struct RequestLine {
+    pub method: String,
+    pub path: String,
+    pub query: String,
+}
+
+/// One value of a query string.
+pub enum Param {
+    /// No pair has this name.
+    Missing,
+    /// Its value is not valid percent-encoded UTF-8.
+    Bad,
+    Text(String),
+}
+
+// ---------- pure helpers ----------
+
+/// Where the blank line that ends a request head starts, looking from `from` on.
+pub fn find_head_end(data: &[u8], from: usize) -> Option<usize> {
+    let n = data.len();
+    if n < 4 || from > n - 4 {
+        return None;
+    }
+    let mut i = from;
+    while i <= n - 4 {
+        if data[i] == b'\r' && data[i + 1] == b'\n' && data[i + 2] == b'\r' && data[i + 3] == b'\n' {
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Splits "METHOD /target HTTP/1.x" with single spaces. The method is 1 to 16 capital
+/// letters, the target starts with '/' and holds only visible ASCII, and the version is
+/// HTTP/1.1 or HTTP/1.0.
+pub fn parse_request_line(line: &str) -> Option<RequestLine> {
+    let b = line.as_bytes();
+    let mut i: usize = 0;
+    while i < b.len() && b[i] != b' ' {
+        i += 1;
+    }
+    if i == 0 || i > 16 || i >= b.len() {
+        return None;
+    }
+    let mut k: usize = 0;
+    while k < i {
+        if b[k] < b'A' || b[k] > b'Z' {
+            return None;
+        }
+        k += 1;
+    }
+    let start = i + 1;
+    let mut j = start;
+    while j < b.len() && b[j] != b' ' {
+        j += 1;
+    }
+    if j == start || j >= b.len() || b[start] != b'/' {
+        return None;
+    }
+    // `question` is where the '?' is, or `j` when the target has none.
+    let mut question = j;
+    k = start;
+    while k < j {
+        let c = b[k];
+        if c <= 0x20 || c >= 0x7f {
+            return None;
+        }
+        if c == b'?' && question == j {
+            question = k;
+        }
+        k += 1;
+    }
+    // Every cut below is at an ASCII byte, so it is between characters.
+    let version: &str = &line[j + 1..];
+    if version != "HTTP/1.1" && version != "HTTP/1.0" {
+        return None;
+    }
+    let method = String::from(&line[..i]);
+    let path = String::from(&line[start..question]);
+    let query = if question < j { String::from(&line[question + 1..j]) } else { String::new() };
+    Some(RequestLine { method, path, query })
+}
+
+/// Whether a byte may be part of a header's name.
+fn is_token_byte(c: u8) -> bool {
+    if (c >= b'a' && c <= b'z') || (c >= b'A' && c <= b'Z') || (c >= b'0' && c <= b'9') {
+        return true;
+    }
+    // ! # $ % & ' * + - . ^ _ ` | ~
+    c == 0x21 || c == 0x23 || c == 0x24 || c == 0x25 || c == 0x26 || c == 0x27 || c == 0x2a || c == 0x2b
+        || c == 0x2d || c == 0x2e || c == 0x5e || c == 0x5f || c == 0x60 || c == 0x7c || c == 0x7e
+}
+
+/// Splits "Name: value" into the name in lower case and the value without the spaces
+/// around it. A name with a space in it and a value with a control character are refused.
+pub fn parse_header_line(line: &str) -> Option<(String, String)> {
+    let b = line.as_bytes();
+    let mut colon: usize = 0;
+    while colon < b.len() && b[colon] != b':' {
+        colon += 1;
+    }
+    if colon == 0 || colon >= b.len() {
+        return None;
+    }
+    let mut k: usize = 0;
+    while k < colon {
+        if !is_token_byte(b[k]) {
+            return None;
+        }
+        k += 1;
+    }
+    k = colon + 1;
+    while k < b.len() {
+        let c = b[k];
+        if (c < 0x20 && c != b'\t') || c == 0x7f {
+            return None;
+        }
+        k += 1;
+    }
+    let name_part: &str = &line[..colon];
+    let value_part: &str = &line[colon + 1..];
+    Some((name_part.to_ascii_lowercase(), String::from(value_part.trim())))
+}
+
+/// The value of one hexadecimal digit.
+pub fn hex_value(c: u8) -> Option<u8> {
+    if c >= b'0' && c <= b'9' {
+        Some(c - b'0')
+    } else if c >= b'a' && c <= b'f' {
+        Some(c - b'a' + 10)
+    } else if c >= b'A' && c <= b'F' {
+        Some(c - b'A' + 10)
+    } else {
+        None
+    }
+}
+
+/// Decodes %XX escapes. With `plus_is_space` a '+' is a space, as in a query string.
+/// A '%' that is not followed by two hexadecimal digits is refused, and so is a result
+/// that is not UTF-8.
+pub fn percent_decode(text: &str, plus_is_space: bool) -> Option<String> {
+    let b = text.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(b.len());
+    let mut i: usize = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'%' {
+            if b.len() - i < 3 {
+                return None;
+            }
+            let high = match hex_value(b[i + 1]) {
+                Some(h) => h,
+                None => return None,
+            };
+            let low = match hex_value(b[i + 2]) {
+                Some(l) => l,
+                None => return None,
+            };
+            out.push(high * 16 + low);
+            i += 3;
+        } else if c == b'+' && plus_is_space {
+            out.push(b' ');
+            i += 1;
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    match String::from_utf8(out) {
+        Ok(s) => Some(s),
+        Err(_) => None,
+    }
+}
+
+/// The first `name=value` pair of a query string, decoded.
+pub fn query_param(query: &str, name: &str) -> Param {
+    for pair in query.split('&') {
+        let (key, value) = match pair.split_once('=') {
+            Some(p) => p,
+            None => (pair, ""),
+        };
+        if key == name {
+            return match percent_decode(value, true) {
+                Some(s) => Param::Text(s),
+                None => Param::Bad,
+            };
+        }
+    }
+    Param::Missing
+}
+
+/// Compares two secrets in time that depends on their lengths alone, not on where they
+/// first differ.
+pub fn same_secret(given: &str, expected: &str) -> bool {
+    let x = given.as_bytes();
+    let y = expected.as_bytes();
+    if x.len() != y.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    let mut i: usize = 0;
+    while i < x.len() {
+        diff |= x[i] ^ y[i];
+        i += 1;
+    }
+    diff == 0
+}
+
+fn bytes_equal(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < a.len() {
+        if a[i] != b[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// The name in a Host header whose port is this server's. A header with no port counts
+/// when the port is 80, which browsers leave out.
+fn host_name<'a>(host: &'a str, port: &str) -> Option<&'a str> {
+    let h = host.as_bytes();
+    let p = port.as_bytes();
+    if p.len() > 0 && h.len() > p.len() + 1 {
+        let cut = h.len() - p.len() - 1;
+        let tail: &[u8] = &h[cut + 1..];
+        if h[cut] == b':' && bytes_equal(tail, p) {
+            return Some(&host[..cut]);
+        }
+    }
+    if port == "80" {
+        return Some(host);
+    }
+    None
+}
+
+/// Whether a Host header (in lower case) names this server: 127.0.0.1, localhost, [::1]
+/// or the configured host, each with this server's port. Any other name is refused, which
+/// stops a page that points its own domain name at this machine (DNS rebinding).
+pub fn host_allowed(host: &str, configured: &str, port: &str) -> bool {
+    let name = match host_name(host, port) {
+        Some(n) => n,
+        None => return false,
+    };
+    if name == "127.0.0.1" || name == "localhost" || name == "[::1]" {
+        return true;
+    }
+    if configured.len() == 0 {
+        return false;
+    }
+    if configured.contains(':') {
+        // An IPv6 address is in brackets in the header.
+        let n = name.as_bytes();
+        if n.len() < 2 || n[0] != b'[' || n[n.len() - 1] != b']' {
+            return false;
+        }
+        let inner: &str = &name[1..name.len() - 1];
+        return inner == configured;
+    }
+    name == configured
+}
+
+/// Whether an Origin header (in lower case) is this server's own origin: "http://"
+/// followed by exactly the Host of the request. The server speaks plain HTTP, so an
+/// "https://" origin is another site, and so is "null", which a sandboxed frame sends.
+pub fn origin_allowed(origin: &str, host: &str) -> bool {
+    if host.len() == 0 {
+        return false;
+    }
+    match origin.strip_prefix("http://") {
+        Some(rest) => rest == host,
+        None => false,
+    }
+}
+
+/// Whether a token of the user's own can be used: 16 to 256 letters, digits and . _ ~ -
+/// That is long enough not to be guessed, and it travels in a header and in a URL
+/// fragment unchanged.
+pub fn token_shape_ok(token: &str) -> bool {
+    let b = token.as_bytes();
+    if b.len() < 16 || b.len() > 256 {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < b.len() {
+        let c = b[i];
+        let ok = (c >= b'a' && c <= b'z') || (c >= b'A' && c <= b'Z') || (c >= b'0' && c <= b'9')
+            || c == b'.' || c == b'_' || c == b'~' || c == b'-';
+        if !ok {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// A whole number written with 1 to 18 decimal digits and nothing else.
+pub fn parse_decimal(text: &str) -> Option<u64> {
+    let b = text.as_bytes();
+    if b.len() == 0 || b.len() > 18 {
+        return None;
+    }
+    let mut n: u64 = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c < b'0' || c > b'9' {
+            return None;
+        }
+        n = n * 10 + ((c - b'0') as u64);
+        i += 1;
+    }
+    Some(n)
+}
+
+/// One lower-case hexadecimal digit for the low four bits of `n`.
+fn hex_digit(n: u8) -> u8 {
+    let d = n & 15;
+    if d < 10 { b'0' + d } else { b'a' + (d - 10) }
+}
+
+/// Two lower-case hexadecimal digits for each byte.
+pub fn hex_encode(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < bytes.len() {
+        out.push(hex_digit(bytes[i] >> 4) as char);
+        out.push(hex_digit(bytes[i]) as char);
+        i += 1;
+    }
+    out
+}
+
+/// The text after the last '.' of a path's last segment, or "" when it has none.
+pub fn extension(path: &str) -> &str {
+    let b = path.as_bytes();
+    let mut i: usize = b.len();
+    while i > 0 {
+        let c = b[i - 1];
+        if c == b'/' {
+            return "";
+        }
+        if c == b'.' {
+            return &path[i..];
+        }
+        i -= 1;
+    }
+    ""
+}
+
+/// The Content-Type of a file of the built page, by its extension.
+pub fn content_type(path: &str) -> &'static str {
+    let lower = extension(path).to_ascii_lowercase();
+    match lower.as_str() {
+        "html" => "text/html; charset=utf-8",
+        "htm" => "text/html; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json; charset=utf-8",
+        "map" => "application/json; charset=utf-8",
+        "webmanifest" => "application/manifest+json; charset=utf-8",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" => "image/jpeg",
+        "jpeg" => "image/jpeg",
+        "gif" => "image/gif",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "ico" => "image/x-icon",
+        "woff" => "font/woff",
+        "woff2" => "font/woff2",
+        "ttf" => "font/ttf",
+        "wasm" => "application/wasm",
+        "txt" => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+// ---------- replies ----------
+
+pub fn json_reply(status: &'static str, body: String) -> Reply {
+    Reply {
+        status,
+        content_type: "application/json; charset=utf-8",
+        extra: NO_STORE,
+        body: body.into_bytes(),
+    }
+}
+
+/// An error as the bridge API writes it: {"error":"<code>","message":"<plain sentence>"}.
+pub fn error_reply(status: &'static str, code: &str, message: &str) -> Reply {
+    let mut body = String::from("{\"error\":\"");
+    body.push_str(&uc_json::escape(code));
+    body.push_str("\",\"message\":\"");
+    body.push_str(&uc_json::escape(message));
+    body.push_str("\"}");
+    json_reply(status, body)
+}
+
+/// Writes a reply and nothing else: no CORS header is ever sent. With `head_only` the
+/// body is left out, for a HEAD request.
+pub fn write_reply(stream: &mut TcpStream, reply: &Reply, head_only: bool) {
+    let mut head = String::with_capacity(400);
+    head.push_str("HTTP/1.1 ");
+    head.push_str(reply.status);
+    head.push_str("\r\nContent-Type: ");
+    head.push_str(reply.content_type);
+    head.push_str("\r\nContent-Length: ");
+    head.push_str(&reply.body.len().to_string());
+    head.push_str("\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nCross-Origin-Opener-Policy: same-origin\r\n");
+    head.push_str(reply.extra);
+    head.push_str("Connection: close\r\n\r\n");
+    if stream.write_all(head.as_bytes()).is_err() {
+        return;
+    }
+    if !head_only && reply.body.len() > 0 {
+        if stream.write_all(reply.body.as_slice()).is_err() {
+            return;
+        }
+    }
+    let _ = stream.flush();
+}
+
+/// Tells a client that asked with "Expect: 100-continue" to send its body.
+pub fn send_continue(stream: &mut TcpStream) {
+    let _ = stream.write_all(b"HTTP/1.1 100 Continue\r\n\r\n");
+    let _ = stream.flush();
+}
+
+// ---------- reading ----------
+
+fn late() -> HeadOutcome {
+    HeadOutcome::Reject("408 Request Timeout", "timeout", "The request took too long to arrive.")
+}
+
+fn bad_head(message: &'static str) -> HeadOutcome {
+    HeadOutcome::Reject("400 Bad Request", "bad_request", message)
+}
+
+fn head_too_large() -> HeadOutcome {
+    HeadOutcome::Reject(
+        "431 Request Header Fields Too Large",
+        "too_large",
+        "The request line and headers are larger than 16 kB.",
+    )
+}
+
+/// Reads one request head. It must be complete (end with a blank line) within
+/// MAX_HEAD_BYTES and HEAD_SECONDS. The body is not read here, so a request that is
+/// refused for its token, Host or Origin never makes the server hold its body.
+pub fn read_head(stream: &mut TcpStream) -> HeadOutcome {
+    let started = Instant::now();
+    let mut data: Vec<u8> = Vec::with_capacity(2048);
+    let mut buf = [0u8; 4096];
+    let mut scanned: usize = 0;
+    let mut end: usize = 0;
+    let mut found = false;
+    while !found {
+        match find_head_end(data.as_slice(), scanned) {
+            Some(e) => {
+                end = e;
+                found = true;
+            }
+            None => {
+                if data.len() > MAX_HEAD_BYTES + 4 {
+                    return head_too_large();
+                }
+                if started.elapsed().as_secs() >= HEAD_SECONDS {
+                    return late();
+                }
+                scanned = if data.len() > 3 { data.len() - 3 } else { 0 };
+                let n = match stream.read(&mut buf) {
+                    Ok(k) => k,
+                    Err(_) => {
+                        return if data.len() == 0 { HeadOutcome::Closed } else { late() };
+                    }
+                };
+                if n == 0 {
+                    return if data.len() == 0 {
+                        HeadOutcome::Closed
+                    } else {
+                        bad_head("The request headers are incomplete.")
+                    };
+                }
+                let got = if n > buf.len() { buf.len() } else { n };
+                data.extend_from_slice(&buf[..got]);
+            }
+        }
+    }
+    if end > MAX_HEAD_BYTES {
+        return head_too_large();
+    }
+
+    let head_bytes: &[u8] = &data.as_slice()[..end];
+    let text = match String::from_utf8(head_bytes.to_vec()) {
+        Ok(t) => t,
+        Err(_) => return bad_head("The request headers are not valid text."),
+    };
+    let mut lines = text.as_str().split("\r\n");
+    let first = match lines.next() {
+        Some(l) => l,
+        None => return bad_head("The request line is missing."),
+    };
+    let line = match parse_request_line(first) {
+        Some(l) => l,
+        None => return bad_head("The request line is malformed."),
+    };
+
+    let mut host = String::new();
+    let mut has_host = false;
+    let mut origin = String::new();
+    let mut has_origin = false;
+    let mut token = String::new();
+    let mut has_token = false;
+    let mut content_length: u64 = 0;
+    let mut has_length = false;
+    let mut length_too_long = false;
+    let mut expects_continue = false;
+    for raw in lines {
+        let (name, value) = match parse_header_line(raw) {
+            Some(p) => p,
+            None => return bad_head("A request header is malformed."),
+        };
+        if name == "host" {
+            if has_host {
+                return bad_head("The request has two Host headers.");
+            }
+            has_host = true;
+            host = value.as_str().to_ascii_lowercase();
+        } else if name == "origin" {
+            if has_origin {
+                return bad_head("The request has two Origin headers.");
+            }
+            has_origin = true;
+            origin = value.as_str().to_ascii_lowercase();
+        } else if name == "x-uc-token" {
+            if has_token {
+                return bad_head("The request has two x-uc-token headers.");
+            }
+            has_token = true;
+            token = value;
+        } else if name == "content-length" {
+            if has_length {
+                return bad_head("The request has two Content-Length headers.");
+            }
+            has_length = true;
+            let digits = value.as_bytes();
+            let mut all_digits = digits.len() > 0;
+            let mut d: usize = 0;
+            while d < digits.len() {
+                if digits[d] < b'0' || digits[d] > b'9' {
+                    all_digits = false;
+                }
+                d += 1;
+            }
+            if !all_digits {
+                return bad_head("The Content-Length is not a number.");
+            }
+            match parse_decimal(value.as_str()) {
+                Some(n) => content_length = n,
+                None => length_too_long = true,
+            }
+        } else if name == "transfer-encoding" {
+            return HeadOutcome::Reject(
+                "501 Not Implemented",
+                "bad_request",
+                "Transfer-Encoding is not supported. Send a Content-Length.",
+            );
+        } else if name == "expect" {
+            if value.as_str().eq_ignore_ascii_case("100-continue") {
+                expects_continue = true;
+            }
+        }
+    }
+
+    // What already arrived after the blank line belongs to the body.
+    let after: &[u8] = &data.as_slice()[end + 4..];
+    let early = after.to_vec();
+    let RequestLine { method, path, query } = line;
+    HeadOutcome::Head(Head {
+        method,
+        path,
+        query,
+        host,
+        origin,
+        has_origin,
+        token,
+        content_length,
+        length_too_long,
+        expects_continue,
+        early,
+    })
+}
+
+/// Reads the `length` bytes of a request body, starting with those that came with the
+/// head. `length` is at most MAX_BODY_BYTES. Everything must arrive within BODY_SECONDS.
+pub fn read_body(stream: &mut TcpStream, length: usize, early: &[u8]) -> BodyOutcome {
+    let started = Instant::now();
+    let mut body: Vec<u8> = Vec::with_capacity(length);
+    let first = if early.len() < length { early.len() } else { length };
+    body.extend_from_slice(&early[..first]);
+    let mut buf = [0u8; 8192];
+    while body.len() < length {
+        if started.elapsed().as_secs() >= BODY_SECONDS {
+            return BodyOutcome::Reject("408 Request Timeout", "timeout", "The request took too long to arrive.");
+        }
+        let n = match stream.read(&mut buf) {
+            Ok(k) => k,
+            Err(_) => {
+                return BodyOutcome::Reject("408 Request Timeout", "timeout", "The request took too long to arrive.");
+            }
+        };
+        if n == 0 {
+            return BodyOutcome::Reject("400 Bad Request", "bad_request", "The request body is incomplete.");
+        }
+        let room = length - body.len();
+        let mut take = if n < room { n } else { room };
+        if take > buf.len() {
+            take = buf.len();
+        }
+        body.extend_from_slice(&buf[..take]);
+    }
+    BodyOutcome::Body(body)
+}
+
+/// Reads and throws away up to `remaining` bytes of a request that has already been
+/// answered. Closing a connection with unread bytes resets it, and the client could then
+/// lose the answer.
+pub fn drain(stream: &mut TcpStream, remaining: u64) {
+    if remaining == 0 {
+        return;
+    }
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+    let started = Instant::now();
+    let mut left: usize = if remaining > DRAIN_BYTES as u64 { DRAIN_BYTES } else { remaining as usize };
+    let mut buf = [0u8; 8192];
+    while left > 0 {
+        if started.elapsed().as_secs() >= DRAIN_SECONDS {
+            return;
+        }
+        let n = match stream.read(&mut buf) {
+            Ok(k) => k,
+            Err(_) => return,
+        };
+        if n == 0 {
+            return;
+        }
+        left = if n >= left { 0 } else { left - n };
+    }
+}

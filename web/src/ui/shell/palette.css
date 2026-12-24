@@ -1,0 +1,108 @@
+/* The quick-open dialog. */
+.dlg:has(.shell-pal) .dlg-body {
+  display: flex;
+  padding: 0;
+  overflow: hidden;
+}
+.shell-pal {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.shell-pal-field {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: var(--s-3);
+  border-bottom: 1px solid var(--line);
+}
+.shell-pal-field > svg {
+  position: absolute;
+  left: 24px;
+  color: var(--text-2);
+  pointer-events: none;
+}
+.shell-pal-field .input {
+  min-height: 40px;
+  padding-left: 38px;
+  font-size: 15px;
+}
+.shell-pal-field .input::placeholder {
+  color: var(--text-2);
+  opacity: 0.85;
+}
+.shell-pal-list {
+  flex: 1;
+  min-height: 0;
+  max-height: min(52dvh, 440px);
+  margin: 0;
+  padding: var(--s-1) var(--s-2) var(--s-2);
+  list-style: none;
+}
+.shell-pal-head {
+  padding: var(--s-2) var(--s-2) var(--s-1);
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.shell-pal-item {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 34px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-s);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.shell-pal-item[aria-selected='true'] {
+  background: var(--bg-3);
+}
+.shell-pal-icon {
+  flex: none;
+  color: var(--text-2);
+}
+.shell-pal-name {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell-pal-name b,
+.shell-pal-dir b {
+  color: var(--shell-accent);
+  font-weight: 700;
+}
+.shell-pal-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.shell-pal-none {
+  padding: var(--s-5) var(--s-3);
+  color: var(--text-2);
+  text-align: center;
+}
+@media (max-width: 640px) {
+  .shell-pal-list {
+    max-height: none;
+  }
+}
+@media (pointer: coarse) {
+  .shell-pal-item {
+    min-height: var(--tap);
+    font-size: 15px;
+  }
+  .shell-pal-field .input {
+    min-height: var(--tap);
+    font-size: 16px;
+  }
+}

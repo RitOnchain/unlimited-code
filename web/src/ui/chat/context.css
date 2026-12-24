@@ -1,0 +1,302 @@
+/* the meter in the chat header */
+.chat-meter {
+  --meter: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  height: 28px;
+  padding: 0 8px 0 6px;
+  border-radius: 99px;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chat-meter:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.chat-meter.warn {
+  --meter: var(--warn);
+  color: var(--chat-warn-text);
+}
+.chat-meter.full {
+  --meter: var(--err);
+  color: var(--chat-err-text);
+}
+.chat-meter svg {
+  flex: none;
+}
+.chat-meter circle {
+  fill: none;
+  stroke-width: 3;
+}
+/* the track is a pale step of the fill's own colour, so the state reads across the whole ring */
+.chat-meter-track {
+  stroke: color-mix(in srgb, var(--meter) 24%, transparent);
+}
+.chat-meter-arc {
+  stroke: var(--meter);
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.3s var(--ease);
+}
+
+/* the panel */
+.chat-ctx {
+  display: grid;
+  gap: var(--s-5);
+}
+.chat-ctx section {
+  min-width: 0;
+}
+.chat-ctx-h {
+  margin: 0 0 var(--s-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.chat-ctx-total {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.chat-ctx-big {
+  font-size: 28px;
+  font-weight: 650;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+}
+.chat-ctx-big.warn {
+  color: var(--chat-warn-text);
+}
+.chat-ctx-big.full {
+  color: var(--chat-err-text);
+}
+.chat-ctx-of {
+  color: var(--text-2);
+}
+.chat-ctx-over {
+  padding: 0 8px;
+  border-radius: 99px;
+  background: var(--del-bg);
+  color: var(--chat-err-text);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+/*
+ * One whole, split into its parts. Three families, each in two steps: grey for what is always there
+ * (System, Tools), blue for the project (notes, pinned files), clay for the conversation (messages, tool output).
+ * Mixed from the theme tokens; neighbours were checked for separation in both themes.
+ */
+.chat-ctx-bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: var(--s-3) 0;
+}
+.chat-ctx-seg {
+  flex-basis: 0;
+  min-width: 2px;
+  border-radius: 2px;
+}
+.chat-ctx-seg:first-child {
+  border-radius: 99px 2px 2px 99px;
+}
+.chat-ctx-seg:last-child {
+  border-radius: 2px 99px 99px 2px;
+}
+.chat-ctx-seg:only-child {
+  border-radius: 99px;
+}
+.chat-ctx-seg.system,
+.chat-ctx-dot.system {
+  background: var(--text-3);
+  background: color-mix(in srgb, var(--text-3) 62%, var(--bg-1));
+}
+.chat-ctx-seg.tools,
+.chat-ctx-dot.tools {
+  background: var(--text-2);
+  background: color-mix(in srgb, var(--text-2) 90%, var(--bg-1));
+}
+.chat-ctx-seg.notes,
+.chat-ctx-dot.notes {
+  background: var(--info);
+  background: color-mix(in srgb, var(--info) 50%, var(--bg-1));
+}
+.chat-ctx-seg.pinned,
+.chat-ctx-dot.pinned {
+  background: var(--info);
+  background: color-mix(in srgb, var(--info) 88%, var(--bg-1));
+}
+.chat-ctx-seg.messages,
+.chat-ctx-dot.messages {
+  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 92%, var(--bg-1));
+}
+.chat-ctx-seg.toolResults,
+.chat-ctx-dot.toolResults {
+  background: var(--accent);
+  background: color-mix(in srgb, var(--accent) 50%, var(--bg-1));
+}
+.chat-ctx-seg.free,
+.chat-ctx-dot.free {
+  background: var(--bg-3);
+}
+.chat-ctx-dot.free {
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.chat-ctx-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 0 var(--s-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chat-ctx-legend li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto 36px;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 28px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.chat-ctx-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+.chat-ctx-num,
+.chat-ctx-pct {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.chat-ctx-pct {
+  color: var(--chat-faint);
+}
+.chat-ctx-foot {
+  margin: var(--s-2) 0 0;
+  color: var(--chat-faint);
+  font-size: 12.5px;
+}
+.chat-ctx-foot:empty {
+  display: none;
+}
+
+.chat-ctx-pins {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--bg-2);
+}
+.chat-ctx-pins li {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 36px;
+  padding: 0 4px 0 10px;
+  font-size: 13px;
+}
+.chat-ctx-pins li + li {
+  border-top: 1px solid var(--line);
+}
+.chat-ctx-pins svg {
+  flex: none;
+  color: var(--chat-faint);
+}
+.chat-ctx-pin-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+
+.chat-ctx-controls {
+  display: grid;
+  gap: var(--s-4);
+}
+.chat-ctx-field {
+  display: grid;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.chat-ctx-field .chat-row-note {
+  margin: 0;
+}
+.chat-ctx-field.off {
+  opacity: 0.55;
+}
+.chat-ctx-sizes.chat-seg {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+}
+.chat-ctx-sizes .chat-seg-item {
+  min-width: 0;
+  padding: 0 4px;
+}
+.chat-ctx-range-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-3);
+}
+.chat-ctx-range-head output {
+  color: var(--text-2);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.chat-ctx-range-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: -6px;
+  color: var(--chat-faint);
+  font-size: 11.5px;
+}
+.chat-ctx-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}
+.chat-ctx-actions .chat-row-note {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .chat-ctx-sizes.chat-seg {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .chat-ctx-actions .btn {
+    flex: 1 1 140px;
+  }
+}
+@media (pointer: coarse) {
+  .chat-meter {
+    height: var(--tap);
+    padding: 0 10px 0 8px;
+    font-size: 13px;
+  }
+  .chat-ctx-legend li {
+    min-height: 32px;
+  }
+  .chat-ctx-pins li {
+    min-height: var(--tap);
+    padding-right: 0;
+  }
+}

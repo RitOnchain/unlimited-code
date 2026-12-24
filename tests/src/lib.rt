@@ -1,0 +1,26 @@
+//! Conformance tests for the Rattle engine crates: `bazel test //tests:conformance_test`.
+//!
+//! Each file below mirrors by hand cases of web/tests/vectors/<module>.json and of
+//! web/src/engine/smoke.test.ts. The page's tests run the same cases against the
+//! TypeScript engine, so both engines are held to the same answers.
+//!
+//! One file per crate:
+//!   paths_tests.rt     crates/paths    (vectors: paths.json and search.json)
+//!   edit_tests.rt      crates/edit     (vectors: text.json, edit.json and diff.json)
+//!   context_tests.rt   crates/context  (vectors: context.json)
+//!   protocol_tests.rt  crates/protocol (vectors: sse.json, toolcalls.json, textproto.json)
+//!   router_tests.rt    crates/router   (vectors: classify.json and router.json)
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+#[cfg(test)]
+mod paths_tests;
+#[cfg(test)]
+mod edit_tests;
+#[cfg(test)]
+mod context_tests;
+#[cfg(test)]
+mod protocol_tests;
+#[cfg(test)]
+mod router_tests;

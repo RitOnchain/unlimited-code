@@ -1,0 +1,278 @@
+/*
+ * Shared by the chat and settings screens. Every colour here is mixed from the theme tokens, never a raw value.
+ *
+ * Why mixes: --text-3, --warn, --ok and --accent are fine for lines, rings and icons, but as small text they fall
+ * under 4.5:1 on some of the theme's surfaces (the light theme most of all). These keep the hue and add enough of
+ * the text colour to stay readable everywhere.
+ */
+:root {
+  --chat-faint: var(--text-2);
+  --chat-accent-text: var(--accent-2);
+  --chat-ok-text: var(--ok);
+  --chat-warn-text: var(--warn);
+  --chat-err-text: var(--err);
+  --chat-info-text: var(--info);
+  --chat-code-bg: var(--bg);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  :root {
+    --chat-faint: color-mix(in srgb, var(--text-2), var(--text-3));
+    --chat-ok-text: color-mix(in srgb, var(--ok) 76%, var(--text));
+    --chat-warn-text: color-mix(in srgb, var(--warn) 76%, var(--text));
+    --chat-err-text: color-mix(in srgb, var(--err) 76%, var(--text));
+    --chat-info-text: color-mix(in srgb, var(--info) 76%, var(--text));
+  }
+}
+
+/* The light theme's accent is too pale under white text (4.2:1). Its darker step passes, so our main buttons use it there. */
+:root[data-theme='light'] .btn.primary.chat-cta {
+  background: var(--accent-2);
+  border-color: var(--accent-2);
+}
+:root[data-theme='light'] .btn.primary.chat-cta:hover:not(:disabled) {
+  filter: brightness(0.94);
+}
+
+.chat-faint {
+  color: var(--chat-faint);
+}
+.chat-mono {
+  font-family: var(--font-mono);
+}
+/* For screen readers only. Its parent must be positioned (see below), or it would add to an outer box's scroll height. */
+.chat-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* a quiet text button: looks like a link, sized like a control */
+.chat-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 6px;
+  margin: 0 -6px;
+  border-radius: var(--r-s);
+  color: var(--chat-accent-text);
+  font-weight: 600;
+  text-decoration: none;
+}
+.chat-link:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+.chat-spin {
+  display: inline-block;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--line-2);
+  border-top-color: var(--accent);
+  animation: chat-spin 0.8s linear infinite;
+}
+@keyframes chat-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* switch */
+.chat-switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  border-radius: 99px;
+  background: var(--bg-3);
+  border: 1px solid var(--line-2);
+  transition: background 0.15s, border-color 0.15s;
+}
+.chat-switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-2);
+  transition: transform 0.15s var(--ease), background 0.15s;
+}
+.chat-switch[aria-checked='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.chat-switch[aria-checked='true']::after {
+  transform: translateX(16px);
+  background: var(--accent-ink);
+}
+
+/* segmented choice */
+.chat-seg {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--r-m);
+  background: var(--bg-3);
+}
+.chat-seg-item {
+  min-width: 44px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chat-seg-item:hover {
+  color: var(--text);
+}
+.chat-seg-item[aria-checked='true'] {
+  background: var(--bg-1);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--line-2);
+}
+.chat-seg.wide {
+  display: flex;
+}
+.chat-seg.wide .chat-seg-item {
+  flex: 1;
+}
+
+/* a labelled row: words on the left, a control on the right */
+.chat-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+  min-height: 44px;
+}
+.chat-row-text {
+  min-width: 0;
+}
+.chat-row-title {
+  font-weight: 600;
+}
+.chat-row-note {
+  color: var(--chat-faint);
+  font-size: 13px;
+}
+
+.chat-range {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.chat-confirm {
+  color: var(--text-2);
+}
+.chat-confirm p {
+  margin: 0 0 var(--s-2);
+}
+.chat-confirm p:last-child {
+  margin-bottom: 0;
+}
+.chat-confirm strong {
+  color: var(--text);
+}
+
+@media (pointer: coarse) {
+  .chat-link {
+    min-height: var(--tap);
+  }
+  .chat-switch {
+    width: 52px;
+    height: 32px;
+  }
+  .chat-switch::after {
+    top: 3px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+  }
+  .chat-switch[aria-checked='true']::after {
+    transform: translateX(20px);
+  }
+  .chat-seg-item {
+    height: 40px;
+    font-size: 14px;
+  }
+  .chat-range {
+    height: var(--tap);
+  }
+}
+
+/* the switch's button: transparent, as tall as a touch target */
+.chat-switch-hit {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: 44px;
+  height: 32px;
+  border-radius: 99px;
+}
+@media (pointer: coarse) {
+  .chat-switch-hit {
+    min-width: 56px;
+    height: var(--tap);
+  }
+}
+
+/*
+ * The kit's dialog is a grid item, so on a phone it grows to fit its widest unbreakable row (a long file name,
+ * a row of chips) and slides off the screen. Our dialog bodies opt out: their width comes from the dialog,
+ * never from what is inside them.
+ */
+.chat-ctx,
+.chat-models,
+.chat-confirm,
+.set-root,
+.set-menu,
+.set-sessions,
+.set-empty,
+.set-help {
+  contain: inline-size;
+}
+
+@media (pointer: coarse) {
+  .chat-seg-item {
+    height: var(--tap);
+  }
+}
+
+.chat-path {
+  display: inline-flex;
+  min-width: 0;
+  white-space: nowrap;
+}
+.chat-path-dir {
+  flex: 0 1000 auto;
+  min-width: 2ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-path-base {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* every place that holds screen-reader-only words keeps them inside itself */
+.chat-tool-status,
+.chat-todo,
+.chat-dock,
+.chat-plan-body,
+.chat-composer {
+  position: relative;
+}

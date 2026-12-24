@@ -1,0 +1,164 @@
+.shell-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  height: calc(var(--topbar-h) + var(--safe-t));
+  padding: var(--safe-t) var(--s-2) 0 var(--s-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.shell-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  margin-right: var(--s-1);
+}
+.shell-brand-name {
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+/* the project menu: its name can be long, so it is the part that gives way */
+.shell-project {
+  display: inline-flex;
+  min-width: 0;
+  flex: 0 1 auto;
+}
+.shell-project .menu {
+  min-width: 0;
+  max-width: 100%;
+}
+.shell-project .menu-trigger {
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-s);
+  color: var(--text-2);
+  font-weight: 600;
+}
+.shell-project .menu-trigger:hover,
+.shell-project .menu-trigger[aria-expanded='true'] {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.shell-project .menu-trigger > svg {
+  flex: none;
+}
+.shell-project-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-top-space {
+  flex: 1;
+  min-width: 0;
+}
+
+/* the quiet search pill in the middle of a wide top bar */
+.shell-find {
+  display: none;
+  align-items: center;
+  gap: var(--s-2);
+  width: min(340px, 30vw);
+  height: 30px;
+  margin-left: var(--s-3);
+  padding: 0 var(--s-2) 0 10px;
+  border-radius: var(--r-m);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text-2);
+  font-size: 13px;
+  transition: border-color 0.15s, color 0.15s;
+}
+.shell-find > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+.shell-find:hover {
+  border-color: var(--line-2);
+  color: var(--text);
+}
+@media (min-width: 1100px) {
+  .shell-find {
+    display: flex;
+  }
+}
+
+/* the button is as tall as a touch target; the pill inside it is what shows */
+.shell-model {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 240px;
+  height: 32px;
+  border-radius: var(--r-m);
+}
+.shell-model-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  height: 32px;
+  padding: 0 var(--s-2) 0 10px;
+  border-radius: var(--r-m);
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  font-weight: 600;
+  transition: border-color 0.15s, background 0.15s;
+}
+.shell-model:hover .shell-model-pill {
+  background: var(--bg-3);
+  border-color: var(--line-2);
+}
+.shell-model-pill > svg {
+  flex: none;
+  color: var(--text-2);
+}
+.shell-model-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.shell-top .icon-btn {
+  flex: none;
+}
+.shell-top .icon-btn.on {
+  background: var(--accent-soft);
+  color: var(--shell-accent);
+}
+
+@media (max-width: 899px) {
+  .shell-top {
+    padding-left: var(--s-2);
+    padding-right: var(--s-1);
+  }
+  .shell-brand-name {
+    display: none;
+  }
+  .shell-brand {
+    margin-right: 0;
+    padding-left: var(--s-1);
+  }
+  .shell-model {
+    max-width: 44vw;
+  }
+}
+@media (pointer: coarse) {
+  .shell-project .menu-trigger,
+  .shell-model {
+    height: var(--tap);
+  }
+  .shell-model-pill {
+    height: 36px;
+  }
+}

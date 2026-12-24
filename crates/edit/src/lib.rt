@@ -1,0 +1,1215 @@
+//! The edit engine of Unlimited Code: line endings and small string helpers, replacing one
+//! piece of text in a file, and line diffs. ENGINE.md sections 1, 2 and 3.
+//! Built by @RitOnchain (https://x.com/RitOnchain).
+//!
+//! This is a line-for-line port of web/src/engine/text.ts, edit.ts and diff.ts, in that
+//! order. Both engines follow docs/ENGINE.md and pass the cases of web/tests/vectors.
+//!
+//! The page holds text as UTF-16 and this crate holds it as UTF-8, so an index here is a
+//! byte offset. Every cut is made next to an ASCII character or after a whole character,
+//! so a character is never cut in half. In this dialect a bad index or an overflow stops
+//! the whole program, so every index is checked against the length before it is used.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+// ---------- text (engine/text.ts) ----------
+
+/// "\r\n" when the text has more CRLF line ends than bare LF ones, else "\n".
+pub fn detect_eol(text: &str) -> &'static str {
+    let b = text.as_bytes();
+    let mut crlf: usize = 0;
+    let mut lf: usize = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] == b'\n' {
+            if i > 0 && b[i - 1] == b'\r' {
+                crlf += 1;
+            } else {
+                lf += 1;
+            }
+        }
+        i += 1;
+    }
+    if crlf > 0 && crlf > lf { "\r\n" } else { "\n" }
+}
+
+/// Every CRLF becomes LF. A lone CR is left alone.
+pub fn to_lf(text: &str) -> String {
+    let b = text.as_bytes();
+    let mut out = String::with_capacity(b.len());
+    let mut run: usize = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] == b'\r' && i + 1 < b.len() && b[i + 1] == b'\n' {
+            // keep what came before the CR, and start again at the LF
+            out.push_str(&text[run..i]);
+            run = i + 1;
+        }
+        i += 1;
+    }
+    out.push_str(&text[run..]);
+    out
+}
+
+/// `text` must be LF. Gives it the line ending `eol`.
+pub fn with_eol(text: &str, eol: &str) -> String {
+    if eol == "\n" {
+        return String::from(text);
+    }
+    let b = text.as_bytes();
+    let mut out = String::with_capacity(b.len() + b.len() / 16);
+    let mut run: usize = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] == b'\n' {
+            out.push_str(&text[run..i]);
+            out.push_str(eol);
+            run = i + 1;
+        }
+        i += 1;
+    }
+    out.push_str(&text[run..]);
+    out
+}
+
+/// Splits on LF. "" gives [""]; a final LF gives a last empty element.
+pub fn split_lines(text: &str) -> Vec<String> {
+    let b = text.as_bytes();
+    let mut lines: Vec<String> = Vec::new();
+    let mut start: usize = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] == b'\n' {
+            lines.push(String::from(&text[start..i]));
+            start = i + 1;
+        }
+        i += 1;
+    }
+    lines.push(String::from(&text[start..]));
+    lines
+}
+
+/// The lines with a LF between each two: what `split_lines` takes apart.
+pub fn join_lines(lines: &[String]) -> String {
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < lines.len() {
+        if i > 0 {
+            out.push('\n');
+        }
+        out.push_str(lines[i].as_str());
+        i += 1;
+    }
+    out
+}
+
+fn is_blank(code: u8) -> bool {
+    code == b' ' || code == b'\t'
+}
+
+/// Removes trailing spaces and tabs.
+pub fn rtrim(line: &str) -> &str {
+    let b = line.as_bytes();
+    let mut end: usize = b.len();
+    while end > 0 && is_blank(b[end - 1]) {
+        end -= 1;
+    }
+    &line[..end]
+}
+
+/// Removes leading spaces and tabs.
+pub fn ltrim(line: &str) -> &str {
+    let n = leading_ws(line).len();
+    &line[n..]
+}
+
+/// Removes leading and trailing spaces and tabs.
+pub fn trim_ws(line: &str) -> &str {
+    ltrim(rtrim(line))
+}
+
+/// The run of spaces and tabs a line starts with.
+pub fn leading_ws(line: &str) -> &str {
+    let b = line.as_bytes();
+    let mut i: usize = 0;
+    while i < b.len() && is_blank(b[i]) {
+        i += 1;
+    }
+    &line[..i]
+}
+
+/// The first place at or after byte `from` where `needle` starts in `hay`. This is
+/// JavaScript's indexOf, with `None` where that gives -1.
+pub fn index_of(hay: &str, needle: &str, from: usize) -> Option<usize> {
+    let h = hay.as_bytes();
+    let n = needle.as_bytes();
+    if n.len() > h.len() {
+        return None;
+    }
+    let last = h.len() - n.len();
+    let mut at: usize = from;
+    while at <= last {
+        let mut k: usize = 0;
+        while k < n.len() && h[at + k] == n[k] {
+            k += 1;
+        }
+        if k == n.len() {
+            return Some(at);
+        }
+        at += 1;
+    }
+    None
+}
+
+/// Number of non-overlapping places `needle` occurs in `hay`, scanning left to right.
+/// `needle` must not be empty.
+pub fn count_occurrences(hay: &str, needle: &str) -> usize {
+    // an empty needle is found everywhere and the scan would never move on
+    if needle.len() == 0 {
+        return 0;
+    }
+    let mut n: usize = 0;
+    let mut at = index_of(hay, needle, 0);
+    while let Some(i) = at {
+        n += 1;
+        at = index_of(hay, needle, i + needle.len());
+    }
+    n
+}
+
+/// Replaces every non-overlapping occurrence, left to right, without treating anything as
+/// a pattern.
+pub fn replace_every(hay: &str, needle: &str, replacement: &str) -> String {
+    if needle.len() == 0 {
+        return String::from(hay);
+    }
+    let mut out = String::new();
+    let mut from: usize = 0;
+    let mut at = index_of(hay, needle, 0);
+    while let Some(i) = at {
+        out.push_str(&hay[from..i]);
+        out.push_str(replacement);
+        from = i + needle.len();
+        at = index_of(hay, needle, from);
+    }
+    out.push_str(&hay[from..]);
+    out
+}
+
+/// 1-based line number of the character at byte `index` in LF text.
+pub fn line_at(text: &str, index: usize) -> usize {
+    let b = text.as_bytes();
+    let mut line: usize = 1;
+    let mut i: usize = 0;
+    while i < index && i < b.len() {
+        if b[i] == b'\n' {
+            line += 1;
+        }
+        i += 1;
+    }
+    line
+}
+
+/// How many bytes the UTF-8 character that starts with `first` takes.
+pub fn char_len(first: u8) -> usize {
+    if first < 0x80 {
+        1
+    } else if first < 0xE0 {
+        2
+    } else if first < 0xF0 {
+        3
+    } else {
+        4
+    }
+}
+
+/// The Unicode character that starts at byte `i` of valid UTF-8, as its number. A
+/// character that is cut off by the end of `b` gives its first byte.
+pub fn code_at(b: &[u8], i: usize) -> u32 {
+    if i >= b.len() {
+        return 0;
+    }
+    let first = b[i] as u32;
+    let len = char_len(b[i]);
+    if len == 1 || i + len > b.len() {
+        return first;
+    }
+    let mut code: u32 = if len == 2 {
+        first & 0x1F
+    } else if len == 3 {
+        first & 0x0F
+    } else {
+        first & 0x07
+    };
+    let mut k: usize = 1;
+    while k < len {
+        code = (code << 6) | ((b[i + k] as u32) & 0x3F);
+        k += 1;
+    }
+    code
+}
+
+/// The first `max` characters of `text`, counted as Unicode characters, so a character is
+/// never cut in half.
+pub fn take_chars(text: &str, max: usize) -> &str {
+    let b = text.as_bytes();
+    if b.len() <= max {
+        return text;
+    }
+    let mut i: usize = 0;
+    let mut count: usize = 0;
+    while i < b.len() && count < max {
+        i += char_len(b[i]);
+        count += 1;
+    }
+    if i > b.len() {
+        i = b.len();
+    }
+    &text[..i]
+}
+
+// ---------- edit (engine/edit.ts) ----------
+//
+// Replaces one piece of text in a file, the way a careful person would. It tries an exact
+// match first, then forgives trailing spaces, then forgives indentation.
+
+/// How the match was found.
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum EditMode {
+    Exact,
+    TrailingWs,
+    Indent,
+}
+
+impl EditMode {
+    /// The mode as the TypeScript engine and the bridge API write it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            EditMode::Exact => "exact",
+            EditMode::TrailingWs => "trailing_ws",
+            EditMode::Indent => "indent",
+        }
+    }
+}
+
+pub struct EditOk {
+    /// the whole file after the edit
+    pub text: String,
+    /// how many places were replaced
+    pub count: usize,
+    /// how the match was found
+    pub mode: EditMode,
+    /// 1-based line where the first replacement starts
+    pub first_line: usize,
+}
+
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum EditErrorCode {
+    NotFound,
+    Ambiguous,
+    NoChange,
+    EmptyOld,
+}
+
+impl EditErrorCode {
+    /// The code as the TypeScript engine and the bridge API write it.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            EditErrorCode::NotFound => "not_found",
+            EditErrorCode::Ambiguous => "ambiguous",
+            EditErrorCode::NoChange => "no_change",
+            EditErrorCode::EmptyOld => "empty_old",
+        }
+    }
+}
+
+/// The line of the file most like the start of old_string.
+pub struct EditHint {
+    /// 1-based
+    pub line: usize,
+    pub text: String,
+}
+
+pub struct EditErr {
+    pub code: EditErrorCode,
+    /// a plain sentence that tells a model what to do next
+    pub message: String,
+    /// for "ambiguous": how many places matched; 0 for every other code
+    pub matches: usize,
+    /// for "not_found": the line of the file most like the start of old_string
+    pub hint: Option<EditHint>,
+}
+
+/// The sentences of EDIT_MESSAGES. A model reads them, so each says what to do next.
+pub const EDIT_MESSAGE_NOT_FOUND: &str = "old_string was not found in the file. Read the file again and copy the exact text, including spaces.";
+pub const EDIT_MESSAGE_NO_CHANGE: &str = "old_string and new_string are the same, so there is nothing to change.";
+pub const EDIT_MESSAGE_EMPTY_OLD: &str = "old_string is empty. Give the exact text to replace, or use write_file to replace the whole file.";
+
+/// The sentence for an old_string that is in the file `n` times.
+pub fn edit_message_ambiguous(n: usize) -> String {
+    format!("old_string appears {} times. Add more surrounding lines so it is unique, or set replace_all to true.", n)
+}
+
+fn ambiguous(matches: usize) -> EditErr {
+    EditErr { code: EditErrorCode::Ambiguous, message: edit_message_ambiguous(matches), matches, hint: None }
+}
+
+/// What a line is compared as: without its trailing spaces, or without the spaces at
+/// both ends when indentation is forgiven too.
+fn norm(line: &str, indent: bool) -> &str {
+    if indent { trim_ws(line) } else { rtrim(line) }
+}
+
+/// Start indices of the non-overlapping windows of `lines` that equal `want` once both
+/// are passed through `norm`.
+fn find_windows(lines: &[String], want: &[String], indent: bool) -> Vec<usize> {
+    let mut starts: Vec<usize> = Vec::new();
+    if want.len() == 0 || want.len() > lines.len() {
+        return starts;
+    }
+    let last = lines.len() - want.len();
+    let mut j: usize = 0;
+    while j <= last {
+        let mut same = true;
+        let mut i: usize = 0;
+        while i < want.len() {
+            if norm(lines[j + i].as_str(), indent) != norm(want[i].as_str(), indent) {
+                same = false;
+                break;
+            }
+            i += 1;
+        }
+        if same {
+            starts.push(j);
+            j += want.len();
+        } else {
+            j += 1;
+        }
+    }
+    starts
+}
+
+/// The first of the `count` lines from `from` that is not blank.
+fn first_filled(lines: &[String], from: usize, count: usize) -> Option<&str> {
+    let mut i: usize = from;
+    while i < from + count && i < lines.len() {
+        if trim_ws(lines[i].as_str()).len() > 0 {
+            return Some(lines[i].as_str());
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The indentation of one line of old_string, and what the file has for that line.
+struct IndentPair {
+    old_ws: String,
+    file_ws: String,
+}
+
+/// How one more level of indentation looks in the model's text and in the file, when that
+/// can be told.
+struct IndentStep {
+    from: String,
+    to: String,
+}
+
+fn only_char(s: &str, ch: u8) -> bool {
+    let b = s.as_bytes();
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] != ch {
+            return false;
+        }
+        i += 1;
+    }
+    b.len() > 0
+}
+
+fn starts_with(text: &str, prefix: &str) -> bool {
+    let t = text.as_bytes();
+    let p = prefix.as_bytes();
+    if p.len() > t.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < p.len() {
+        if t[i] != p[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn ends_with(text: &str, suffix: &str) -> bool {
+    let t = text.as_bytes();
+    let s = suffix.as_bytes();
+    if s.len() > t.len() {
+        return false;
+    }
+    let skip = t.len() - s.len();
+    let mut i: usize = 0;
+    while i < s.len() {
+        if t[skip + i] != s[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// `unit`, `count` times over.
+fn repeat_str(unit: &str, count: usize) -> String {
+    let mut out = String::with_capacity(unit.len() * count);
+    let mut i: usize = 0;
+    while i < count {
+        out.push_str(unit);
+        i += 1;
+    }
+    out
+}
+
+/// Two pieces of text as one string.
+fn glue(first: &str, second: &str) -> String {
+    let mut out = String::with_capacity(first.len() + second.len());
+    out.push_str(first);
+    out.push_str(second);
+    out
+}
+
+/// The places of `pairs`, ordered by the length of the old indentation. Pairs of the same
+/// length keep their order, as in JavaScript's sort.
+fn by_depth(pairs: &[IndentPair]) -> Vec<usize> {
+    let mut order: Vec<usize> = Vec::new();
+    let mut i: usize = 0;
+    while i < pairs.len() {
+        // insertion sort: step back past every pair that is longer
+        let mut at: usize = order.len();
+        order.push(i);
+        while at > 0 && pairs[order[at - 1]].old_ws.len() > pairs[i].old_ws.len() {
+            let before = order[at - 1];
+            order[at] = before;
+            at -= 1;
+        }
+        order[at] = i;
+        i += 1;
+    }
+    order
+}
+
+fn find_step(pairs: &[IndentPair]) -> Option<IndentStep> {
+    // two lines at different depths show the step directly
+    let order = by_depth(pairs);
+    let mut i: usize = 0;
+    while i + 1 < order.len() {
+        let a = pairs[order[i]].old_ws.as_str();
+        let fa = pairs[order[i]].file_ws.as_str();
+        let b = pairs[order[i + 1]].old_ws.as_str();
+        let fb = pairs[order[i + 1]].file_ws.as_str();
+        if b.len() > a.len() && starts_with(b, a) && fb.len() > fa.len() && starts_with(fb, fa) {
+            return Some(IndentStep { from: String::from(&b[a.len()..]), to: String::from(&fb[fa.len()..]) });
+        }
+        i += 1;
+    }
+    // one depth only: spaces against tabs can still be told apart
+    let mut k: usize = 0;
+    while k < pairs.len() {
+        let a = pairs[k].old_ws.as_str();
+        let fa = pairs[k].file_ws.as_str();
+        if only_char(a, b' ') && only_char(fa, b'\t') && a.len() % fa.len() == 0 {
+            return Some(IndentStep { from: repeat_str(" ", a.len() / fa.len()), to: String::from("\t") });
+        }
+        if only_char(a, b'\t') && only_char(fa, b' ') && fa.len() % a.len() == 0 {
+            return Some(IndentStep { from: String::from("\t"), to: repeat_str(" ", fa.len() / a.len()) });
+        }
+        k += 1;
+    }
+    None
+}
+
+/// Rewrites a run of the model's indentation in the file's style: k steps of one become k
+/// steps of the other.
+fn convert_ws(ws: &str, step: &Option<IndentStep>) -> String {
+    match step {
+        Some(s) => {
+            if s.from == s.to || ws.len() == 0 || s.from.len() == 0 || ws.len() % s.from.len() != 0 {
+                return String::from(ws);
+            }
+            let k = ws.len() / s.from.len();
+            let steps = repeat_str(s.from.as_str(), k);
+            if ws == steps.as_str() {
+                repeat_str(s.to.as_str(), k)
+            } else {
+                String::from(ws)
+            }
+        }
+        None => String::from(ws),
+    }
+}
+
+/// One line of the replacement with the indentation of the place it goes into. `k` is its
+/// index among the `count` replacement lines.
+fn reindent_line(line: &str, k: usize, count: usize, pairs: &[IndentPair], step: &Option<IndentStep>, old_lines: &[String], file_lines: &[String], start: usize) -> String {
+    if trim_ws(line).len() == 0 {
+        return String::new();
+    }
+    let body = ltrim(line);
+    let indent = leading_ws(line);
+
+    let same = rtrim(line);
+    if k < old_lines.len() && rtrim(old_lines[k].as_str()) == same {
+        return glue(leading_ws(file_lines[start + k].as_str()), body);
+    }
+    // the same line counted from the bottom: m = k - shift, shift = count - old_lines.len()
+    if k + old_lines.len() >= count {
+        let m = k + old_lines.len() - count;
+        if m < old_lines.len() && rtrim(old_lines[m].as_str()) == same {
+            return glue(leading_ws(file_lines[start + m].as_str()), body);
+        }
+    }
+
+    let mut under: Option<usize> = None;
+    let mut shallowest: Option<usize> = None;
+    let mut p: usize = 0;
+    while p < pairs.len() {
+        let old_ws = pairs[p].old_ws.as_str();
+        if old_ws == indent {
+            return glue(pairs[p].file_ws.as_str(), body);
+        }
+        if starts_with(indent, old_ws) {
+            let deeper = match under {
+                Some(u) => old_ws.len() > pairs[u].old_ws.len(),
+                None => true,
+            };
+            if deeper {
+                under = Some(p);
+            }
+        }
+        let shallower = match shallowest {
+            Some(s) => old_ws.len() < pairs[s].old_ws.len(),
+            None => true,
+        };
+        if shallower {
+            shallowest = Some(p);
+        }
+        p += 1;
+    }
+    if let Some(u) = under {
+        let extra = convert_ws(&indent[pairs[u].old_ws.len()..], step);
+        let mut out = String::from(pairs[u].file_ws.as_str());
+        out.push_str(extra.as_str());
+        out.push_str(body);
+        return out;
+    }
+    match shallowest {
+        Some(s) => {
+            let old_ws = pairs[s].old_ws.as_str();
+            let file_ws = pairs[s].file_ws.as_str();
+            if starts_with(old_ws, indent) {
+                let missing = convert_ws(&old_ws[indent.len()..], step);
+                if ends_with(file_ws, missing.as_str()) {
+                    return glue(&file_ws[..file_ws.len() - missing.len()], body);
+                }
+            }
+            glue(file_ws, body)
+        }
+        None => String::from(line),
+    }
+}
+
+/// Gives the replacement the indentation of the place it goes into. For each line, the
+/// first rule that fits:
+///  1. a line that is unchanged (equal, but for trailing spaces, to the old line at the
+///     same place counted from the top or from the bottom) keeps exactly the indentation
+///     the file has there;
+///  2. a line indented like one of the old lines gets the indentation the file has for
+///     that old line;
+///  3. a deeper line gets the file's indentation of the deepest old line it sits under,
+///     plus the extra;
+///  4. a shallower line loses the same amount from the file's shallowest indentation.
+/// Extra and missing indentation is converted between tabs and spaces when the step can
+/// be told.
+fn reindent(replacement: &[String], old_lines: &[String], file_lines: &[String], start: usize) -> Vec<String> {
+    let mut pairs: Vec<IndentPair> = Vec::new();
+    let mut i: usize = 0;
+    while i < old_lines.len() {
+        if trim_ws(old_lines[i].as_str()).len() == 0 {
+            i += 1;
+            continue;
+        }
+        let from = leading_ws(old_lines[i].as_str());
+        // the first line with this indentation wins
+        let mut seen = false;
+        let mut p: usize = 0;
+        while p < pairs.len() {
+            if pairs[p].old_ws.as_str() == from {
+                seen = true;
+                break;
+            }
+            p += 1;
+        }
+        if !seen {
+            pairs.push(IndentPair { old_ws: String::from(from), file_ws: String::from(leading_ws(file_lines[start + i].as_str())) });
+        }
+        i += 1;
+    }
+    let step = find_step(&pairs);
+
+    let mut out: Vec<String> = Vec::new();
+    let mut k: usize = 0;
+    while k < replacement.len() {
+        out.push(reindent_line(replacement[k].as_str(), k, replacement.len(), &pairs, &step, old_lines, file_lines, start));
+        k += 1;
+    }
+    out
+}
+
+/// The text as the page holds it: UTF-16 code units. The hint measures likeness in them,
+/// so both engines pick the same line.
+fn utf16_units(text: &str) -> Vec<u16> {
+    let mut units: Vec<u16> = Vec::new();
+    for ch in text.chars() {
+        let c = ch as u32;
+        if c < 0x10000 {
+            units.push(c as u16);
+        } else {
+            let v = c - 0x10000;
+            units.push((0xD800 + (v >> 10)) as u16);
+            units.push((0xDC00 + (v & 0x3FF)) as u16);
+        }
+    }
+    units
+}
+
+fn common_prefix(a: &[u16], b: &[u16]) -> usize {
+    let n = if a.len() < b.len() { a.len() } else { b.len() };
+    let mut i: usize = 0;
+    while i < n && a[i] == b[i] {
+        i += 1;
+    }
+    i
+}
+
+fn find_hint(file_lines: &[String], old_lines: &[String]) -> Option<EditHint> {
+    let first = match first_filled(old_lines, 0, old_lines.len()) {
+        Some(line) => line,
+        None => return None,
+    };
+    let key = utf16_units(trim_ws(first));
+    let mut best: usize = 0;
+    let mut best_line: usize = 0;
+    let mut i: usize = 0;
+    while i < file_lines.len() {
+        let units = utf16_units(trim_ws(file_lines[i].as_str()));
+        let n = common_prefix(&units, &key);
+        if n > best {
+            best = n;
+            best_line = i;
+        }
+        i += 1;
+    }
+    if best < 4 {
+        return None;
+    }
+    Some(EditHint { line: best_line + 1, text: String::from(take_chars(trim_ws(file_lines[best_line].as_str()), 200)) })
+}
+
+/// Replaces `old_str` with `new_str` in `text`: once, or everywhere with `replace_all`.
+pub fn apply_edit(text: &str, old_str: &str, new_str: &str, replace_all: bool) -> Result<EditOk, EditErr> {
+    let eol = detect_eol(text);
+    let t = to_lf(text);
+    let o = to_lf(old_str);
+    let n = to_lf(new_str);
+
+    if o.len() == 0 {
+        if t.len() == 0 {
+            return Ok(EditOk { text: with_eol(n.as_str(), eol), count: 1, mode: EditMode::Exact, first_line: 1 });
+        }
+        return Err(EditErr { code: EditErrorCode::EmptyOld, message: String::from(EDIT_MESSAGE_EMPTY_OLD), matches: 0, hint: None });
+    }
+    if o.as_str() == n.as_str() {
+        return Err(EditErr { code: EditErrorCode::NoChange, message: String::from(EDIT_MESSAGE_NO_CHANGE), matches: 0, hint: None });
+    }
+
+    // 1. the exact text
+    let exact = count_occurrences(t.as_str(), o.as_str());
+    if exact == 1 || (replace_all && exact >= 1) {
+        let at = match index_of(t.as_str(), o.as_str(), 0) {
+            Some(i) => i,
+            None => 0,
+        };
+        let out = if replace_all {
+            replace_every(t.as_str(), o.as_str(), n.as_str())
+        } else {
+            let whole = t.as_str();
+            let mut one = String::with_capacity(t.len() + n.len());
+            one.push_str(&whole[..at]);
+            one.push_str(n.as_str());
+            one.push_str(&whole[at + o.len()..]);
+            one
+        };
+        return Ok(EditOk { text: with_eol(out.as_str(), eol), count: exact, mode: EditMode::Exact, first_line: line_at(t.as_str(), at) });
+    }
+    if exact > 1 {
+        return Err(ambiguous(exact));
+    }
+
+    // 2. and 3. whole lines, forgiving first trailing spaces, then indentation
+    let file_lines = split_lines(t.as_str());
+    let mut old_lines = split_lines(o.as_str());
+    let mut new_lines = split_lines(n.as_str());
+    if old_lines.len() > 1 && old_lines[0].len() == 0 {
+        old_lines.remove(0);
+        if new_lines.len() > 0 && new_lines[0].len() == 0 {
+            new_lines.remove(0);
+        }
+    }
+    if old_lines.len() > 1 && old_lines[old_lines.len() - 1].len() == 0 {
+        old_lines.pop();
+        if new_lines.len() > 0 && new_lines[new_lines.len() - 1].len() == 0 {
+            new_lines.pop();
+        }
+    }
+
+    if first_filled(&old_lines, 0, old_lines.len()).is_some() {
+        // first "trailing_ws", then "indent"
+        let mut pass: usize = 0;
+        while pass < 2 {
+            let indent = pass == 1;
+            pass += 1;
+            let starts = find_windows(&file_lines, &old_lines, indent);
+            if starts.len() > 1 && !replace_all {
+                return Err(ambiguous(starts.len()));
+            }
+            if starts.len() == 0 {
+                continue;
+            }
+
+            let mut out: Vec<String> = Vec::new();
+            let mut from: usize = 0;
+            let mut s: usize = 0;
+            while s < starts.len() {
+                let start = starts[s];
+                let mut i: usize = from;
+                while i < start {
+                    out.push(file_lines[i].clone());
+                    i += 1;
+                }
+                if indent {
+                    let lines = reindent(&new_lines, &old_lines, &file_lines, start);
+                    let mut k: usize = 0;
+                    while k < lines.len() {
+                        out.push(lines[k].clone());
+                        k += 1;
+                    }
+                } else {
+                    let mut k: usize = 0;
+                    while k < new_lines.len() {
+                        out.push(new_lines[k].clone());
+                        k += 1;
+                    }
+                }
+                from = start + old_lines.len();
+                s += 1;
+            }
+            let mut i: usize = from;
+            while i < file_lines.len() {
+                out.push(file_lines[i].clone());
+                i += 1;
+            }
+            let joined = join_lines(&out);
+            let mode = if indent { EditMode::Indent } else { EditMode::TrailingWs };
+            return Ok(EditOk { text: with_eol(joined.as_str(), eol), count: starts.len(), mode, first_line: starts[0] + 1 });
+        }
+    }
+
+    let hint = find_hint(&file_lines, &old_lines);
+    Err(EditErr { code: EditErrorCode::NotFound, message: String::from(EDIT_MESSAGE_NOT_FOUND), matches: 0, hint })
+}
+
+// ---------- diff (engine/diff.ts) ----------
+//
+// Line diffs with Myers' algorithm.
+
+pub struct Hunk {
+    /// 1-based; when the side has no lines, the line before it (0 at the top)
+    pub old_start: usize,
+    pub old_lines: usize,
+    pub new_start: usize,
+    pub new_lines: usize,
+    /// each starts with " ", "+" or "-"
+    pub lines: Vec<String>,
+}
+
+#[derive(Copy, Clone)]
+pub struct DiffStat {
+    pub added: usize,
+    pub removed: usize,
+}
+
+/// One step of an edit script: a line of both texts, a line of the old one, or a line of
+/// the new one.
+const KEEP: u8 = b' ';
+const DEL: u8 = b'-';
+const INS: u8 = b'+';
+
+/// Past these sizes the diff is one big replace instead of a search for the smallest change.
+const MAX_MIDDLE: usize = 20000;
+const MAX_D: i32 = 2000;
+
+/// How many unchanged lines a hunk shows around a change, when the caller has no wish.
+pub const DEFAULT_CONTEXT: usize = 3;
+
+/// The lines of a text. A final newline does not make an extra empty line; "" has no lines.
+pub fn diff_lines_of(text: &str) -> Vec<String> {
+    let lf = to_lf(text);
+    let mut lines = split_lines(lf.as_str());
+    if lines.len() > 0 && lines[lines.len() - 1].len() == 0 {
+        lines.pop();
+    }
+    lines
+}
+
+/// `count` steps of the same kind.
+fn filled(count: usize, op: u8) -> Vec<u8> {
+    let mut ops: Vec<u8> = Vec::with_capacity(count);
+    let mut i: usize = 0;
+    while i < count {
+        ops.push(op);
+        i += 1;
+    }
+    ops
+}
+
+/// The edit script for the middle part: ops in order, deletions before insertions inside
+/// each change. `None` when the smallest change is more than MAX_D steps.
+fn myers(a: &[String], b: &[String]) -> Option<Vec<u8>> {
+    if a.len() == 0 {
+        return Some(filled(b.len(), INS));
+    }
+    if b.len() == 0 {
+        return Some(filled(a.len(), DEL));
+    }
+    // both sides hold at most MAX_MIDDLE lines, so these fit an i32 with room to spare
+    let n = a.len() as i32;
+    let m = b.len() as i32;
+    let max = if n + m < MAX_D { n + m } else { MAX_D };
+    let offset = max + 1;
+    let mut v: Vec<i32> = vec![0; (2 * max + 3) as usize];
+    let mut trace: Vec<Vec<i32>> = Vec::new();
+    let mut found: i32 = -1;
+
+    let mut d: i32 = 0;
+    while d <= max && found == -1 {
+        let mut row: Vec<i32> = vec![0; (2 * d + 1) as usize];
+        let mut k: i32 = -d;
+        while k <= d {
+            let mut x: i32 = if k == -d || (k != d && v[(offset + k - 1) as usize] < v[(offset + k + 1) as usize]) {
+                v[(offset + k + 1) as usize]
+            } else {
+                v[(offset + k - 1) as usize] + 1
+            };
+            let mut y: i32 = x - k;
+            while x < n && y < m && a[x as usize] == b[y as usize] {
+                x += 1;
+                y += 1;
+            }
+            v[(offset + k) as usize] = x;
+            row[(k + d) as usize] = x;
+            if x >= n && y >= m {
+                found = d;
+                break;
+            }
+            k += 2;
+        }
+        trace.push(row);
+        d += 1;
+    }
+    if found == -1 {
+        return None;
+    }
+
+    // walk back from the end; the steps come out last first
+    let mut back: Vec<u8> = Vec::new();
+    let mut x: i32 = n;
+    let mut y: i32 = m;
+    d = found;
+    while d > 0 {
+        let prev = &trace[(d - 1) as usize];
+        let k = x - y;
+        // prev holds diagonal kk at index kk + (d - 1)
+        let down = k == -d || (k != d && prev[(k - 1 + d - 1) as usize] < prev[(k + 1 + d - 1) as usize]);
+        let prev_k = if down { k + 1 } else { k - 1 };
+        let prev_x = prev[(prev_k + d - 1) as usize];
+        let prev_y = prev_x - prev_k;
+        while x > prev_x && y > prev_y {
+            back.push(KEEP);
+            x -= 1;
+            y -= 1;
+        }
+        if down {
+            back.push(INS);
+            y -= 1;
+        } else {
+            back.push(DEL);
+            x -= 1;
+        }
+        d -= 1;
+    }
+    while x > 0 && y > 0 {
+        back.push(KEEP);
+        x -= 1;
+        y -= 1;
+    }
+    let mut ops: Vec<u8> = Vec::with_capacity(back.len());
+    let mut r: usize = back.len();
+    while r > 0 {
+        r -= 1;
+        ops.push(back[r]);
+    }
+
+    // inside each change, deletions first
+    let mut i: usize = 0;
+    while i < ops.len() {
+        if ops[i] == KEEP {
+            i += 1;
+            continue;
+        }
+        let mut j: usize = i;
+        let mut minus: usize = 0;
+        while j < ops.len() && ops[j] != KEEP {
+            if ops[j] == DEL {
+                minus += 1;
+            }
+            j += 1;
+        }
+        let mut t: usize = i;
+        while t < j {
+            ops[t] = if t - i < minus { DEL } else { INS };
+            t += 1;
+        }
+        i = j;
+    }
+    Some(ops)
+}
+
+struct Script {
+    a: Vec<String>,
+    b: Vec<String>,
+    /// one op per step; KEEP uses up a line of both, DEL of a, INS of b
+    ops: Vec<u8>,
+}
+
+fn script(a_text: &str, b_text: &str) -> Script {
+    let a = diff_lines_of(a_text);
+    let b = diff_lines_of(b_text);
+    let mut head: usize = 0;
+    while head < a.len() && head < b.len() && a[head] == b[head] {
+        head += 1;
+    }
+    let mut tail: usize = 0;
+    while tail < a.len() - head && tail < b.len() - head && a[a.len() - 1 - tail] == b[b.len() - 1 - tail] {
+        tail += 1;
+    }
+    let mid_a = &a[head..a.len() - tail];
+    let mid_b = &b[head..b.len() - tail];
+
+    let mut found: Option<Vec<u8>> = None;
+    if mid_a.len() <= MAX_MIDDLE && mid_b.len() <= MAX_MIDDLE {
+        found = myers(mid_a, mid_b);
+    }
+    let mid = match found {
+        Some(ops) => ops,
+        None => {
+            // too big or too different: take the old middle out and put the new one in
+            let mut all = filled(mid_a.len(), DEL);
+            let mut i: usize = 0;
+            while i < mid_b.len() {
+                all.push(INS);
+                i += 1;
+            }
+            all
+        }
+    };
+
+    let mut ops: Vec<u8> = Vec::with_capacity(head + mid.len() + tail);
+    let mut i: usize = 0;
+    while i < head {
+        ops.push(KEEP);
+        i += 1;
+    }
+    i = 0;
+    while i < mid.len() {
+        ops.push(mid[i]);
+        i += 1;
+    }
+    i = 0;
+    while i < tail {
+        ops.push(KEEP);
+        i += 1;
+    }
+    Script { a, b, ops }
+}
+
+pub fn diff_stat(a: &str, b: &str) -> DiffStat {
+    let s = script(a, b);
+    let mut added: usize = 0;
+    let mut removed: usize = 0;
+    let mut i: usize = 0;
+    while i < s.ops.len() {
+        if s.ops[i] == INS {
+            added += 1;
+        } else if s.ops[i] == DEL {
+            removed += 1;
+        }
+        i += 1;
+    }
+    DiffStat { added, removed }
+}
+
+pub fn diff_lines(a_text: &str, b_text: &str, context: usize) -> Vec<Hunk> {
+    let s = script(a_text, b_text);
+    let n = s.ops.len();
+    // lines of a and of b used up before each op
+    let mut a_pos: Vec<usize> = Vec::with_capacity(n + 1);
+    let mut b_pos: Vec<usize> = Vec::with_capacity(n + 1);
+    a_pos.push(0);
+    b_pos.push(0);
+    let mut i: usize = 0;
+    while i < n {
+        let step_a: usize = if s.ops[i] != INS { 1 } else { 0 };
+        let step_b: usize = if s.ops[i] != DEL { 1 } else { 0 };
+        let next_a = a_pos[i] + step_a;
+        let next_b = b_pos[i] + step_b;
+        a_pos.push(next_a);
+        b_pos.push(next_b);
+        i += 1;
+    }
+
+    let mut hunks: Vec<Hunk> = Vec::new();
+    i = 0;
+    let mut prev_end: usize = 0;
+    while i < n {
+        if s.ops[i] == KEEP {
+            i += 1;
+            continue;
+        }
+        let back = if i > context { i - context } else { 0 };
+        let start = if prev_end > back { prev_end } else { back };
+        // changes whose context lines touch or overlap share one hunk
+        let mut last_change: usize = i;
+        let mut j: usize = i + 1;
+        while j < n {
+            if s.ops[j] != KEEP {
+                last_change = j;
+            } else if j - last_change > 2 * context {
+                break;
+            }
+            j += 1;
+        }
+        let end = if last_change + 1 + context < n { last_change + 1 + context } else { n };
+
+        let mut lines: Vec<String> = Vec::new();
+        let mut pa: usize = a_pos[start];
+        let mut pb: usize = b_pos[start];
+        let mut t: usize = start;
+        while t < end {
+            let op = s.ops[t];
+            if op == KEEP {
+                lines.push(glue(" ", s.a[pa].as_str()));
+                pa += 1;
+                pb += 1;
+            } else if op == DEL {
+                lines.push(glue("-", s.a[pa].as_str()));
+                pa += 1;
+            } else {
+                lines.push(glue("+", s.b[pb].as_str()));
+                pb += 1;
+            }
+            t += 1;
+        }
+        let old_lines = a_pos[end] - a_pos[start];
+        let new_lines = b_pos[end] - b_pos[start];
+        hunks.push(Hunk {
+            old_start: if old_lines == 0 { a_pos[start] } else { a_pos[start] + 1 },
+            old_lines,
+            new_start: if new_lines == 0 { b_pos[start] } else { b_pos[start] + 1 },
+            new_lines,
+            lines,
+        });
+        prev_end = end;
+        i = end;
+    }
+    hunks
+}
+
+/// A unified diff as text, or "" when the two texts have the same lines.
+pub fn unified_diff(path: &str, a: &str, b: &str, context: usize) -> String {
+    let hunks = diff_lines(a, b, context);
+    if hunks.len() == 0 {
+        return String::new();
+    }
+    let mut out = String::new();
+    out.push_str("--- a/");
+    out.push_str(path);
+    out.push_str("\n+++ b/");
+    out.push_str(path);
+    out.push('\n');
+    let mut i: usize = 0;
+    while i < hunks.len() {
+        let h = &hunks[i];
+        out.push_str(&format!("@@ -{},{} +{},{} @@\n", h.old_start, h.old_lines, h.new_start, h.new_lines));
+        let mut k: usize = 0;
+        while k < h.lines.len() {
+            out.push_str(h.lines[k].as_str());
+            out.push('\n');
+            k += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Applies hunks to the old text's lines and returns the new lines. Used to check a diff,
+/// and by the tests. Hunks that do not fit the text never read past its end.
+pub fn apply_hunks(a_text: &str, hunks: &[Hunk]) -> Vec<String> {
+    let a = diff_lines_of(a_text);
+    let mut out: Vec<String> = Vec::new();
+    let mut at: usize = 0;
+    let mut i: usize = 0;
+    while i < hunks.len() {
+        let h = &hunks[i];
+        let start = if h.old_lines == 0 || h.old_start == 0 { h.old_start } else { h.old_start - 1 };
+        while at < start && at < a.len() {
+            out.push(a[at].clone());
+            at += 1;
+        }
+        let mut k: usize = 0;
+        while k < h.lines.len() {
+            let line = h.lines[k].as_str();
+            let bytes = line.as_bytes();
+            if bytes.len() == 0 {
+                out.push(String::new());
+            } else if bytes[0] == KEEP {
+                if at < a.len() {
+                    out.push(a[at].clone());
+                }
+                at += 1;
+            } else if bytes[0] == DEL {
+                at += 1;
+            } else {
+                // the sign is one character; the rest is the new line
+                out.push(String::from(&line[char_len(bytes[0])..]));
+            }
+            k += 1;
+        }
+        i += 1;
+    }
+    while at < a.len() {
+        out.push(a[at].clone());
+        at += 1;
+    }
+    out
+}

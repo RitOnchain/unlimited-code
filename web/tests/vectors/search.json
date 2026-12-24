@@ -1,0 +1,626 @@
+{
+ "module": "search",
+ "cases": [
+  {
+   "name": "plain text: every line that holds the query",
+   "fn": "grepText",
+   "in": {
+    "text": "alpha\nbeta\ngamma\n",
+    "query": "a"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "alpha"
+    },
+    {
+     "line": 2,
+     "text": "beta"
+    },
+    {
+     "line": 3,
+     "text": "gamma"
+    }
+   ]
+  },
+  {
+   "name": "plain text: one line",
+   "fn": "grepText",
+   "in": {
+    "text": "alpha\nbeta\ngamma\n",
+    "query": "eta"
+   },
+   "out": [
+    {
+     "line": 2,
+     "text": "beta"
+    }
+   ]
+  },
+  {
+   "name": "no match",
+   "fn": "grepText",
+   "in": {
+    "text": "alpha\nbeta\ngamma\n",
+    "query": "zzz"
+   },
+   "out": []
+  },
+  {
+   "name": "an empty query finds nothing",
+   "fn": "grepText",
+   "in": {
+    "text": "alpha\nbeta\ngamma\n",
+    "query": ""
+   },
+   "out": []
+  },
+  {
+   "name": "an empty text finds nothing",
+   "fn": "grepText",
+   "in": {
+    "text": "",
+    "query": "a"
+   },
+   "out": []
+  },
+  {
+   "name": "letter case is ignored by default",
+   "fn": "grepText",
+   "in": {
+    "text": "Hello\nhello\nHELLO\nbye",
+    "query": "hello"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "Hello"
+    },
+    {
+     "line": 2,
+     "text": "hello"
+    },
+    {
+     "line": 3,
+     "text": "HELLO"
+    }
+   ]
+  },
+  {
+   "name": "letter case is ignored in the query too",
+   "fn": "grepText",
+   "in": {
+    "text": "hello\nbye",
+    "query": "HeLLo"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "hello"
+    }
+   ]
+  },
+  {
+   "name": "caseSensitive",
+   "fn": "grepText",
+   "in": {
+    "text": "Hello\nhello\nHELLO\nbye",
+    "query": "hello",
+    "options": {
+     "caseSensitive": true
+    }
+   },
+   "out": [
+    {
+     "line": 2,
+     "text": "hello"
+    }
+   ]
+  },
+  {
+   "name": "caseSensitive false is the default",
+   "fn": "grepText",
+   "in": {
+    "text": "Hello\nbye",
+    "query": "hello",
+    "options": {
+     "caseSensitive": false
+    }
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "Hello"
+    }
+   ]
+  },
+  {
+   "name": "max stops after that many lines",
+   "fn": "grepText",
+   "in": {
+    "text": "alpha\nbeta\ngamma\n",
+    "query": "a",
+    "options": {},
+    "max": 2
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "alpha"
+    },
+    {
+     "line": 2,
+     "text": "beta"
+    }
+   ]
+  },
+  {
+   "name": "max 0 finds nothing",
+   "fn": "grepText",
+   "in": {
+    "text": "alpha\nbeta\ngamma\n",
+    "query": "a",
+    "options": {},
+    "max": 0
+   },
+   "out": []
+  },
+  {
+   "name": "a line counts once however often the query is in it",
+   "fn": "grepText",
+   "in": {
+    "text": "aaa\nb",
+    "query": "a"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "aaa"
+    }
+   ]
+  },
+  {
+   "name": "line numbers start at 1; the last line needs no line end",
+   "fn": "grepText",
+   "in": {
+    "text": "x\ny\nfind me",
+    "query": "find"
+   },
+   "out": [
+    {
+     "line": 3,
+     "text": "find me"
+    }
+   ]
+  },
+  {
+   "name": "CRLF text: the CR is not part of the line",
+   "fn": "grepText",
+   "in": {
+    "text": "a\r\nfind me\r\nb\r\n",
+    "query": "find"
+   },
+   "out": [
+    {
+     "line": 2,
+     "text": "find me"
+    }
+   ]
+  },
+  {
+   "name": "the blanks around a line are not part of the hit",
+   "fn": "grepText",
+   "in": {
+    "text": "    indented match  \n\tand a tab match\t\n",
+    "query": "match"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "indented match"
+    },
+    {
+     "line": 2,
+     "text": "and a tab match"
+    }
+   ]
+  },
+  {
+   "name": "a query with blanks",
+   "fn": "grepText",
+   "in": {
+    "text": "const a = 1;\nconst  a = 2;\n",
+    "query": "a = 1"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "const a = 1;"
+    }
+   ]
+  },
+  {
+   "name": "a line is never matched together with the next one",
+   "fn": "grepText",
+   "in": {
+    "text": "a\nb",
+    "query": "a\nb"
+   },
+   "out": []
+  },
+  {
+   "name": "characters that mean something in a pattern are plain text",
+   "fn": "grepText",
+   "in": {
+    "text": "a.b\naxb\n(x)*\n",
+    "query": "a.b"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "a.b"
+    }
+   ]
+  },
+  {
+   "name": "brackets and stars are plain text",
+   "fn": "grepText",
+   "in": {
+    "text": "a.b\n(x)*\n[y]\n",
+    "query": "(x)*"
+   },
+   "out": [
+    {
+     "line": 2,
+     "text": "(x)*"
+    }
+   ]
+  },
+  {
+   "name": "a blank line can match a blank query",
+   "fn": "grepText",
+   "in": {
+    "text": "a\n \nb",
+    "query": " "
+   },
+   "out": [
+    {
+     "line": 2,
+     "text": ""
+    }
+   ]
+  },
+  {
+   "name": "Unicode text",
+   "fn": "grepText",
+   "in": {
+    "text": "名前 = 太郎\n年齢 = 20\n名前 = 花子\n",
+    "query": "名前"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "名前 = 太郎"
+    },
+    {
+     "line": 3,
+     "text": "名前 = 花子"
+    }
+   ]
+  },
+  {
+   "name": "Unicode letter case is ignored",
+   "fn": "grepText",
+   "in": {
+    "text": "CAFÉ\ncafé\n",
+    "query": "café"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "CAFÉ"
+    },
+    {
+     "line": 2,
+     "text": "café"
+    }
+   ]
+  },
+  {
+   "name": "emoji",
+   "fn": "grepText",
+   "in": {
+    "text": "ship 🚀 it\nno rocket\n",
+    "query": "🚀"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "ship 🚀 it"
+    }
+   ]
+  },
+  {
+   "name": "a hit is cut at 300 characters",
+   "fn": "grepText",
+   "in": {
+    "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx needle\n",
+    "query": "needle"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    }
+   ]
+  },
+  {
+   "name": "a line of exactly 300 characters is whole",
+   "fn": "grepText",
+   "in": {
+    "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyneedle\n",
+    "query": "needle"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyneedle"
+    }
+   ]
+  },
+  {
+   "name": "the cut never splits an emoji",
+   "fn": "grepText",
+   "in": {
+    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🚀🚀 needle\n",
+    "query": "needle"
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa🚀"
+    }
+   ]
+  },
+  {
+   "name": "repeat: 250 matching lines, default max of 200",
+   "fn": "grepTextRepeat",
+   "in": {
+    "unit": "match me\n",
+    "times": 250,
+    "query": "match"
+   },
+   "out": {
+    "count": 200,
+    "lastLine": 200
+   }
+  },
+  {
+   "name": "repeat: a match on every third line of 3,000",
+   "fn": "grepTextRepeat",
+   "in": {
+    "unit": "no\nno\nyes here\n",
+    "times": 1000,
+    "query": "YES",
+    "max": 5000
+   },
+   "out": {
+    "count": 1000,
+    "lastLine": 3000
+   }
+  },
+  {
+   "name": "regex: anchored to the line start",
+   "fn": "grepTextRegex",
+   "in": {
+    "text": "function one() {}\n  function two() {}\nconst f = function () {};\nFUNCTION three\n",
+    "query": "^\\s*function\\s+\\w+",
+    "options": {
+     "regex": true
+    }
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "function one() {}"
+    },
+    {
+     "line": 2,
+     "text": "function two() {}"
+    },
+    {
+     "line": 4,
+     "text": "FUNCTION three"
+    }
+   ]
+  },
+  {
+   "name": "regex: letter case is ignored by default",
+   "fn": "grepTextRegex",
+   "in": {
+    "text": "FOO\nfoo\nbar",
+    "query": "fo+",
+    "options": {
+     "regex": true
+    }
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "FOO"
+    },
+    {
+     "line": 2,
+     "text": "foo"
+    }
+   ]
+  },
+  {
+   "name": "regex: caseSensitive",
+   "fn": "grepTextRegex",
+   "in": {
+    "text": "FOO\nfoo\nbar",
+    "query": "fo+",
+    "options": {
+     "caseSensitive": true,
+     "regex": true
+    }
+   },
+   "out": [
+    {
+     "line": 2,
+     "text": "foo"
+    }
+   ]
+  },
+  {
+   "name": "regex: ^ and $ mean one line",
+   "fn": "grepTextRegex",
+   "in": {
+    "text": "ab\nb\nba\n",
+    "query": "^b$",
+    "options": {
+     "regex": true
+    }
+   },
+   "out": [
+    {
+     "line": 2,
+     "text": "b"
+    }
+   ]
+  },
+  {
+   "name": "regex: alternatives and classes",
+   "fn": "grepTextRegex",
+   "in": {
+    "text": "cat\ndog\ncow\nbird",
+    "query": "^(cat|[d-f]og)$",
+    "options": {
+     "regex": true
+    }
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "cat"
+    },
+    {
+     "line": 2,
+     "text": "dog"
+    }
+   ]
+  },
+  {
+   "name": "regex: a pattern that is not valid finds nothing",
+   "fn": "grepTextRegex",
+   "in": {
+    "text": "foo(\nbar",
+    "query": "foo(",
+    "options": {
+     "regex": true
+    }
+   },
+   "out": []
+  },
+  {
+   "name": "regex: max",
+   "fn": "grepTextRegex",
+   "in": {
+    "text": "a1\na2\na3",
+    "query": "a\\d",
+    "options": {
+     "regex": true
+    },
+    "max": 1
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "a1"
+    }
+   ]
+  },
+  {
+   "name": "regex: Unicode text",
+   "fn": "grepTextRegex",
+   "in": {
+    "text": "値 = 1\nvalue = 2",
+    "query": "^値",
+    "options": {
+     "regex": true
+    }
+   },
+   "out": [
+    {
+     "line": 1,
+     "text": "値 = 1"
+    }
+   ]
+  },
+  {
+   "name": "isValidRegex(\"a+\")",
+   "fn": "isValidRegex",
+   "in": {
+    "query": "a+"
+   },
+   "out": true
+  },
+  {
+   "name": "isValidRegex(\"foo(\")",
+   "fn": "isValidRegex",
+   "in": {
+    "query": "foo("
+   },
+   "out": false
+  },
+  {
+   "name": "isValidRegex(\"[a-\")",
+   "fn": "isValidRegex",
+   "in": {
+    "query": "[a-"
+   },
+   "out": false
+  },
+  {
+   "name": "isValidRegex(\"\")",
+   "fn": "isValidRegex",
+   "in": {
+    "query": ""
+   },
+   "out": true
+  },
+  {
+   "name": "isValidRegex(\"(?<name>x)\")",
+   "fn": "isValidRegex",
+   "in": {
+    "query": "(?<name>x)"
+   },
+   "out": true
+  },
+  {
+   "name": "isValidRegex(\"\\\\\")",
+   "fn": "isValidRegex",
+   "in": {
+    "query": "\\"
+   },
+   "out": false
+  },
+  {
+   "name": "isValidRegex(\"^\\\\s*$\")",
+   "fn": "isValidRegex",
+   "in": {
+    "query": "^\\s*$"
+   },
+   "out": true
+  },
+  {
+   "name": "isValidRegex(\"a{2,1}\")",
+   "fn": "isValidRegex",
+   "in": {
+    "query": "a{2,1}"
+   },
+   "out": false
+  }
+ ]
+}

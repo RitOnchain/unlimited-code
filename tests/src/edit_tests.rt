@@ -1,0 +1,906 @@
+//! Tests for crates/edit: line endings and string helpers, the edit engine and line diffs.
+//!
+//! The cases are those of web/tests/vectors/text.json, edit.json and diff.json and of
+//! web/src/engine/smoke.test.ts, written out by hand, in the same order and under the same
+//! names. An index into a text is a byte offset here and a UTF-16 offset in the page.
+
+#![dialect(Rust)]
+
+use uc_edit::{
+    DEFAULT_CONTEXT, EDIT_MESSAGE_EMPTY_OLD, EDIT_MESSAGE_NOT_FOUND, EDIT_MESSAGE_NO_CHANGE, EditErrorCode, EditMode, apply_edit, apply_hunks,
+    count_occurrences, detect_eol, diff_lines, diff_lines_of, diff_stat, edit_message_ambiguous, leading_ws, line_at, ltrim, replace_every, rtrim,
+    split_lines, take_chars, to_lf, trim_ws, unified_diff, with_eol,
+};
+
+/// `unit`, `times` times over.
+fn rep(unit: &str, times: usize) -> String {
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < times {
+        out.push_str(unit);
+        i += 1;
+    }
+    out
+}
+
+/// The lines as one text, each in square brackets: ["a", ""] gives "[a][]".
+fn bracketed(lines: &[String]) -> String {
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < lines.len() {
+        out.push('[');
+        out.push_str(lines[i].as_str());
+        out.push(']');
+        i += 1;
+    }
+    out
+}
+
+/// Did the edit work, and give exactly this text, count, mode and first line?
+fn edited(text: &str, old: &str, new: &str, replace_all: bool, want: &str, count: usize, mode: EditMode, first_line: usize) -> bool {
+    match apply_edit(text, old, new, replace_all) {
+        Ok(done) => done.text.as_str() == want && done.count == count && done.mode == mode && done.first_line == first_line,
+        Err(_) => false,
+    }
+}
+
+/// Was the edit refused with this code, the fixed sentence of that code, this many matches
+/// and this hint? `hint` is "line|text", or "" when there is no hint.
+fn refused(text: &str, old: &str, new: &str, replace_all: bool, code: EditErrorCode, matches: usize, hint: &str) -> bool {
+    match apply_edit(text, old, new, replace_all) {
+        Ok(_) => false,
+        Err(e) => {
+            let sentence = match code {
+                EditErrorCode::NotFound => String::from(EDIT_MESSAGE_NOT_FOUND),
+                EditErrorCode::Ambiguous => edit_message_ambiguous(matches),
+                EditErrorCode::NoChange => String::from(EDIT_MESSAGE_NO_CHANGE),
+                EditErrorCode::EmptyOld => String::from(EDIT_MESSAGE_EMPTY_OLD),
+            };
+            let shown = match &e.hint {
+                Some(h) => format!("{}|{}", h.line, h.text),
+                None => String::new(),
+            };
+            e.code == code && e.message.as_str() == sentence.as_str() && e.matches == matches && shown.as_str() == hint
+        }
+    }
+}
+
+/// The hunks of a diff as text: for each one "@@ -oldStart,oldLines +newStart,newLines @@"
+/// and then its lines, every line ending in "\n".
+fn hunks_text(a: &str, b: &str, context: usize) -> String {
+    let hunks = diff_lines(a, b, context);
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < hunks.len() {
+        let h = &hunks[i];
+        out.push_str(&format!("@@ -{},{} +{},{} @@\n", h.old_start, h.old_lines, h.new_start, h.new_lines));
+        let mut k: usize = 0;
+        while k < h.lines.len() {
+            out.push_str(h.lines[k].as_str());
+            out.push('\n');
+            k += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// The headers of the hunks alone: "oldStart,oldLines,newStart,newLines;" for each one.
+fn hunk_shapes(a: &str, b: &str, context: usize) -> String {
+    let hunks = diff_lines(a, b, context);
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < hunks.len() {
+        let h = &hunks[i];
+        out.push_str(&format!("{},{},{},{};", h.old_start, h.old_lines, h.new_start, h.new_lines));
+        i += 1;
+    }
+    out
+}
+
+/// Does applying the hunks of the diff to `a` give the lines of `b`?
+fn round_trip(a: &str, b: &str, context: usize) -> bool {
+    let hunks = diff_lines(a, b, context);
+    let got = apply_hunks(a, &hunks);
+    let want = diff_lines_of(b);
+    if got.len() != want.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < got.len() {
+        if got[i].as_str() != want[i].as_str() {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn stat_is(a: &str, b: &str, added: usize, removed: usize) -> bool {
+    let stat = diff_stat(a, b);
+    stat.added == added && stat.removed == removed
+}
+
+/// a: "line 0" up to "line count-1". b: the same, but "LINE i" at i = from + k * step for
+/// every k below `changes`. Both end in a newline.
+fn series_texts(count: usize, from: usize, step: usize, changes: usize) -> (String, String) {
+    let mut a = String::new();
+    let mut b = String::new();
+    let mut n: usize = 0;
+    while n < count {
+        let changed = step > 0 && n >= from && (n - from) % step == 0 && (n - from) / step < changes;
+        a.push_str(&format!("line {}\n", n));
+        if changed {
+            b.push_str(&format!("LINE {}\n", n));
+        } else {
+            b.push_str(&format!("line {}\n", n));
+        }
+        n += 1;
+    }
+    (a, b)
+}
+
+/// The small fixed-seed generator of the page's tests (web/tests/unit/engine/helpers.ts),
+/// so the random checks are the same on every run.
+fn advance(state: &mut u64) -> u64 {
+    *state = (*state * 1664525 + 1013904223) % 4294967296;
+    *state
+}
+
+/// A whole number from 0 up to, and not including, `n`.
+fn pick(state: &mut u64, n: u64) -> u64 {
+    (advance(state) * n) / 4294967296
+}
+
+/// Up to 13 short lines, with or without a final newline.
+fn random_text(state: &mut u64) -> String {
+    let count = pick(state, 14);
+    let mut text = String::new();
+    let mut i: u64 = 0;
+    while i < count {
+        if i > 0 {
+            text.push('\n');
+        }
+        text.push_str(&format!("l{}", pick(state, 5)));
+        i += 1;
+    }
+    if pick(state, 2) == 0 {
+        text.push('\n');
+    }
+    text
+}
+
+// ---------- smoke.test.ts ----------
+
+#[test]
+fn smoke_edits() {
+    assert!(edited("function a() {\n    return 1;\n}\n", "return 1;", "return 2;", false, "function a() {\n    return 2;\n}\n", 1, EditMode::Exact, 2));
+    assert!(edited("function a() {\n    return 1;\n}\n", "function a() {  \n    return 1;", "function a() {\n    return 3;", false, "function a() {\n    return 3;\n}\n", 1, EditMode::TrailingWs, 1));
+    // the model dropped the indentation of its first line and left trailing spaces: unchanged lines keep the file's own indentation
+    assert!(edited("function a() {\n    return 1;\n}\n", "return 1;  \n}", "return 3;\n}", false, "function a() {\n    return 3;\n}\n", 1, EditMode::Indent, 2));
+    // spaces in the model's text, tabs in the file
+    assert!(edited("def f(x):\n\tif x:\n\t\treturn 1\n\treturn 0\n", "    if x:\n        return 1", "    if x:\n        y = 2\n        if y:\n            return y\n        return 1", false, "def f(x):\n\tif x:\n\t\ty = 2\n\t\tif y:\n\t\t\treturn y\n\t\treturn 1\n\treturn 0\n", 1, EditMode::Indent, 2));
+    // wrapping existing lines in a block: they must get deeper, not keep their old place
+    assert!(edited("function g() {\n  a();\n  b();\n}\n", "    a();\n    b();", "    if (ok) {\n        a();\n        b();\n    }", false, "function g() {\n  if (ok) {\n      a();\n      b();\n  }\n}\n", 1, EditMode::Indent, 2));
+    // a single tab level in the file, the model writes four spaces and adds a deeper line
+    assert!(edited("\treturn 1\n", "    return 1", "    if x:\n        return 1", false, "\tif x:\n\t\treturn 1\n", 1, EditMode::Indent, 1));
+    // a shallower line than anything in the old text
+    assert!(edited("a:\n\t\tb()\n", "        b()", "    c:\n        b()", false, "a:\n\tc:\n\t\tb()\n", 1, EditMode::Indent, 2));
+    assert!(refused("a\na\n", "a", "b", false, EditErrorCode::Ambiguous, 2, ""));
+    assert!(edited("a\na\n", "a", "b", true, "b\nb\n", 2, EditMode::Exact, 1));
+    assert!(edited("x\r\ny\r\n", "y", "z", false, "x\r\nz\r\n", 1, EditMode::Exact, 2));
+    assert!(refused("hello world line\n", "hello wurld", "x", false, EditErrorCode::NotFound, 0, "1|hello world line"));
+    assert!(edited("", "", "new", false, "new", 1, EditMode::Exact, 1));
+}
+
+#[test]
+fn smoke_diffs() {
+    let a = "a\nb\nc\nd\ne\nf\ng\nh\n";
+    let b = "a\nb\nX\nd\ne\nf\ng\nh\nI\n";
+    assert!(round_trip(a, b, DEFAULT_CONTEXT));
+    assert!(stat_is(a, b, 2, 1));
+    assert!(unified_diff("p", a, a, DEFAULT_CONTEXT) == "");
+    assert!(unified_diff("p", "", "x\n", DEFAULT_CONTEXT) == "--- a/p\n+++ b/p\n@@ -0,0 +1,1 @@\n+x\n");
+}
+
+#[test]
+fn smoke_hunks_of_random_texts_apply() {
+    let mut state: u64 = 7;
+    let mut t: usize = 0;
+    while t < 300 {
+        let x = random_text(&mut state);
+        let y = random_text(&mut state);
+        let context = pick(&mut state, 4) as usize;
+        assert!(round_trip(x.as_str(), y.as_str(), context));
+        t += 1;
+    }
+}
+
+#[test]
+fn smoke_fifty_changes_in_five_thousand_lines() {
+    let mut a = String::new();
+    let mut b = String::new();
+    let mut i: usize = 0;
+    while i < 5000 {
+        if i > 0 {
+            a.push('\n');
+            b.push('\n');
+        }
+        a.push_str(&format!("line {}", i));
+        if i % 97 == 0 && i / 97 < 50 {
+            b.push_str(&format!("changed {}", i / 97));
+        } else {
+            b.push_str(&format!("line {}", i));
+        }
+        i += 1;
+    }
+    assert!(round_trip(a.as_str(), b.as_str(), DEFAULT_CONTEXT));
+    assert!(stat_is(a.as_str(), b.as_str(), 50, 50));
+}
+
+// ---------- text.json ----------
+
+#[test]
+fn detects_line_endings() {
+    // detectEol("")
+    assert!(detect_eol("") == "\n");
+    // detectEol("a")
+    assert!(detect_eol("a") == "\n");
+    // detectEol("a\nb")
+    assert!(detect_eol("a\nb") == "\n");
+    // detectEol("a\r\nb")
+    assert!(detect_eol("a\r\nb") == "\r\n");
+    // detectEol("a\r\nb\n")
+    assert!(detect_eol("a\r\nb\n") == "\n");
+    // detectEol("a\r\nb\r\nc\n")
+    assert!(detect_eol("a\r\nb\r\nc\n") == "\r\n");
+    // detectEol("a\rb")
+    assert!(detect_eol("a\rb") == "\n");
+    // detectEol("\r\n")
+    assert!(detect_eol("\r\n") == "\r\n");
+    // detectEol("a\n\r\n\r\n")
+    assert!(detect_eol("a\n\r\n\r\n") == "\r\n");
+    // detectEol("a\r\n\n\n")
+    assert!(detect_eol("a\r\n\n\n") == "\n");
+    // detectEol("\n\r")
+    assert!(detect_eol("\n\r") == "\n");
+    // detectEol("a\r\r\nb")
+    assert!(detect_eol("a\r\r\nb") == "\r\n");
+}
+
+#[test]
+fn converts_line_endings() {
+    // toLf("a\r\nb")
+    assert!(to_lf("a\r\nb") == "a\nb");
+    // toLf("a\rb")
+    assert!(to_lf("a\rb") == "a\rb");
+    // toLf("\r\n\r\n")
+    assert!(to_lf("\r\n\r\n") == "\n\n");
+    // toLf("a\r\r\nb")
+    assert!(to_lf("a\r\r\nb") == "a\r\nb");
+    // toLf("")
+    assert!(to_lf("") == "");
+    // toLf("no breaks")
+    assert!(to_lf("no breaks") == "no breaks");
+    // toLf("a\n\rb")
+    assert!(to_lf("a\n\rb") == "a\n\rb");
+    // toLf("x\r\ny\nz\r\n")
+    assert!(to_lf("x\r\ny\nz\r\n") == "x\ny\nz\n");
+    // withEol("a\nb", "\r\n")
+    assert!(with_eol("a\nb", "\r\n") == "a\r\nb");
+    // withEol("a\nb", "\n")
+    assert!(with_eol("a\nb", "\n") == "a\nb");
+    // withEol("", "\r\n")
+    assert!(with_eol("", "\r\n") == "");
+    // withEol("\n", "\r\n")
+    assert!(with_eol("\n", "\r\n") == "\r\n");
+    // withEol("a\n\nb\n", "\r\n")
+    assert!(with_eol("a\n\nb\n", "\r\n") == "a\r\n\r\nb\r\n");
+    // withEol("no breaks", "\r\n")
+    assert!(with_eol("no breaks", "\r\n") == "no breaks");
+}
+
+#[test]
+fn splits_lines() {
+    // splitLines("")
+    assert!(bracketed(&split_lines("")) == "[]");
+    // splitLines("a")
+    assert!(bracketed(&split_lines("a")) == "[a]");
+    // splitLines("a\n")
+    assert!(bracketed(&split_lines("a\n")) == "[a][]");
+    // splitLines("a\nb")
+    assert!(bracketed(&split_lines("a\nb")) == "[a][b]");
+    // splitLines("\n")
+    assert!(bracketed(&split_lines("\n")) == "[][]");
+    // splitLines("a\r\nb")
+    assert!(bracketed(&split_lines("a\r\nb")) == "[a\r][b]");
+    // splitLines("\n\n")
+    assert!(bracketed(&split_lines("\n\n")) == "[][][]");
+    // splitLines("\u{5024}\n\u{1f680}")
+    assert!(bracketed(&split_lines("\u{5024}\n\u{1f680}")) == "[\u{5024}][\u{1f680}]");
+}
+
+#[test]
+fn trims_trailing_blanks() {
+    // rtrim("a  ")
+    assert!(rtrim("a  ") == "a");
+    // rtrim("a\t \t")
+    assert!(rtrim("a\t \t") == "a");
+    // rtrim("  a")
+    assert!(rtrim("  a") == "  a");
+    // rtrim("")
+    assert!(rtrim("") == "");
+    // rtrim("   ")
+    assert!(rtrim("   ") == "");
+    // rtrim("a\u{3000}")
+    assert!(rtrim("a\u{3000}") == "a\u{3000}");
+    // rtrim("a\r")
+    assert!(rtrim("a\r") == "a\r");
+    // rtrim("a\u{a0}")
+    assert!(rtrim("a\u{a0}") == "a\u{a0}");
+    // rtrim("a\n ")
+    assert!(rtrim("a\n ") == "a\n");
+}
+
+#[test]
+fn trims_leading_blanks() {
+    // ltrim("  a")
+    assert!(ltrim("  a") == "a");
+    // ltrim("\t a ")
+    assert!(ltrim("\t a ") == "a ");
+    // ltrim("a")
+    assert!(ltrim("a") == "a");
+    // ltrim("   ")
+    assert!(ltrim("   ") == "");
+    // ltrim("\n a")
+    assert!(ltrim("\n a") == "\n a");
+    // trimWs("  a b  ")
+    assert!(trim_ws("  a b  ") == "a b");
+    // trimWs("\t\t")
+    assert!(trim_ws("\t\t") == "");
+    // trimWs("\na\n")
+    assert!(trim_ws("\na\n") == "\na\n");
+    // trimWs("")
+    assert!(trim_ws("") == "");
+    // trimWs(" \t\u{5024} \t")
+    assert!(trim_ws(" \t\u{5024} \t") == "\u{5024}");
+    // leadingWs("  a")
+    assert!(leading_ws("  a") == "  ");
+    // leadingWs("\t  x")
+    assert!(leading_ws("\t  x") == "\t  ");
+    // leadingWs("a")
+    assert!(leading_ws("a") == "");
+    // leadingWs("   ")
+    assert!(leading_ws("   ") == "   ");
+    // leadingWs("")
+    assert!(leading_ws("") == "");
+    // leadingWs("\u{3000}a")
+    assert!(leading_ws("\u{3000}a") == "");
+}
+
+#[test]
+fn counts_and_replaces() {
+    // countOccurrences("aaa", "aa")
+    assert_eq!(count_occurrences("aaa", "aa"), 1);
+    // countOccurrences("abab", "ab")
+    assert_eq!(count_occurrences("abab", "ab"), 2);
+    // countOccurrences("abc", "x")
+    assert_eq!(count_occurrences("abc", "x"), 0);
+    // countOccurrences("", "a")
+    assert_eq!(count_occurrences("", "a"), 0);
+    // countOccurrences("aXaXa", "a")
+    assert_eq!(count_occurrences("aXaXa", "a"), 3);
+    // countOccurrences("\u{5024}\u{5024}", "\u{5024}")
+    assert_eq!(count_occurrences("\u{5024}\u{5024}", "\u{5024}"), 2);
+    // countOccurrences("a\nb\na", "a\n")
+    assert_eq!(count_occurrences("a\nb\na", "a\n"), 1);
+    // replaceEvery("a.b.c", ".", "$&")
+    assert!(replace_every("a.b.c", ".", "$&") == "a$&b$&c");
+    // replaceEvery("aaa", "aa", "b")
+    assert!(replace_every("aaa", "aa", "b") == "ba");
+    // replaceEvery("abc", "x", "y")
+    assert!(replace_every("abc", "x", "y") == "abc");
+    // replaceEvery("abab", "ab", "")
+    assert!(replace_every("abab", "ab", "") == "");
+    // replaceEvery("xax", "a", "aa")
+    assert!(replace_every("xax", "a", "aa") == "xaax");
+    // replaceEvery("a\nb", "\n", "\r\n")
+    assert!(replace_every("a\nb", "\n", "\r\n") == "a\r\nb");
+}
+
+#[test]
+fn line_numbers_and_first_characters() {
+    // lineAt("a\nb\nc", 0)
+    assert_eq!(line_at("a\nb\nc", 0), 1);
+    // lineAt("a\nb\nc", 1)
+    assert_eq!(line_at("a\nb\nc", 1), 1);
+    // lineAt("a\nb\nc", 2)
+    assert_eq!(line_at("a\nb\nc", 2), 2);
+    // lineAt("a\nb\nc", 4)
+    assert_eq!(line_at("a\nb\nc", 4), 3);
+    // lineAt("a\nb\nc", 99)
+    assert_eq!(line_at("a\nb\nc", 99), 3);
+    // lineAt("", 0)
+    assert_eq!(line_at("", 0), 1);
+    // lineAt("\n\n", 2)
+    assert_eq!(line_at("\n\n", 2), 3);
+    // takeChars("hello", 3)
+    assert!(take_chars("hello", 3) == "hel");
+    // takeChars("hello", 5)
+    assert!(take_chars("hello", 5) == "hello");
+    // takeChars("hello", 10)
+    assert!(take_chars("hello", 10) == "hello");
+    // takeChars("", 3)
+    assert!(take_chars("", 3) == "");
+    // takeChars("a\u{1f680}b", 2)
+    assert!(take_chars("a\u{1f680}b", 2) == "a\u{1f680}");
+    // takeChars("\u{1f680}\u{1f680}\u{1f680}", 2)
+    assert!(take_chars("\u{1f680}\u{1f680}\u{1f680}", 2) == "\u{1f680}\u{1f680}");
+    // takeChars("\u{1f680}", 0)
+    assert!(take_chars("\u{1f680}", 0) == "");
+    // takeChars("\u{5024}\u{6bb5}\u{8868}", 2)
+    assert!(take_chars("\u{5024}\u{6bb5}\u{8868}", 2) == "\u{5024}\u{6bb5}");
+    // takeChars("e\u{301}x", 2)
+    assert!(take_chars("e\u{301}x", 2) == "e\u{301}");
+    // takeChars("ab", 0)
+    assert!(take_chars("ab", 0) == "");
+}
+
+// ---------- edit.json ----------
+
+#[test]
+fn exact_text_in_one_place() {
+    // exact: one line in the middle
+    assert!(edited("function a() {\n    return 1;\n}\n", "return 1;", "return 2;", false, "function a() {\n    return 2;\n}\n", 1, EditMode::Exact, 2));
+    // exact: first line
+    assert!(edited("alpha\nbeta\ngamma\n", "alpha", "ALPHA", false, "ALPHA\nbeta\ngamma\n", 1, EditMode::Exact, 1));
+    // exact: last line, file ends with a newline
+    assert!(edited("alpha\nbeta\ngamma\n", "gamma", "GAMMA", false, "alpha\nbeta\nGAMMA\n", 1, EditMode::Exact, 3));
+    // exact: last line, no final newline
+    assert!(edited("alpha\nbeta\ngamma", "gamma", "delta", false, "alpha\nbeta\ndelta", 1, EditMode::Exact, 3));
+    // exact: several lines for several lines
+    assert!(edited("a\nb\nc\nd\n", "b\nc", "x\ny\nz", false, "a\nx\ny\nz\nd\n", 1, EditMode::Exact, 2));
+    // exact: delete a line with its newline
+    assert!(edited("a\nb\nc\n", "b\n", "", false, "a\nc\n", 1, EditMode::Exact, 2));
+    // exact: insert after a line
+    assert!(edited("a\nc\n", "a\n", "a\nb\n", false, "a\nb\nc\n", 1, EditMode::Exact, 1));
+    // exact: the whole file
+    assert!(edited("x", "x", "y", false, "y", 1, EditMode::Exact, 1));
+}
+
+#[test]
+fn exact_text_is_never_a_pattern() {
+    // exact: old starts with a newline, first line is where the match starts
+    assert!(edited("a\nb\n", "\nb", "\nB", false, "a\nB\n", 1, EditMode::Exact, 1));
+    // exact: join two lines by replacing the newline
+    assert!(edited("a\nb", "\n", " ", false, "a b", 1, EditMode::Exact, 1));
+    // exact: part of a line
+    assert!(edited("const x = 1; const y = 2;\n", "y = 2", "y = 3", false, "const x = 1; const y = 3;\n", 1, EditMode::Exact, 1));
+    // exact: replacement text is never a pattern
+    assert!(edited("price: X\n", "X", "$& $1 $$", false, "price: $& $1 $$\n", 1, EditMode::Exact, 1));
+    // exact: old text is never a pattern
+    assert!(edited("a.b\naxb\n", "a.b", "ok", false, "ok\naxb\n", 1, EditMode::Exact, 1));
+    // exact: keeps trailing spaces of other lines
+    assert!(edited("a  \nb\n", "b", "c", false, "a  \nc\n", 1, EditMode::Exact, 2));
+    // exact: old longer than the file
+    assert!(refused("a\n", "a\nb\nc", "x", false, EditErrorCode::NotFound, 0, ""));
+    // exact: old with less indentation is still found inside a deeper line
+    assert!(edited("class:\n        deep()\n", "    deep()", "pass\n    deep()", false, "class:\n    pass\n    deep()\n", 1, EditMode::Exact, 2));
+}
+
+#[test]
+fn ambiguous_and_replace_all() {
+    // ambiguous: two places
+    assert!(refused("a\na\n", "a", "b", false, EditErrorCode::Ambiguous, 2, ""));
+    // ambiguous: three places
+    assert!(refused("x = 1\nx = 1\nx = 1\n", "x = 1", "x = 2", false, EditErrorCode::Ambiguous, 3, ""));
+    // replace_all: two places
+    assert!(edited("a\na\n", "a", "b", true, "b\nb\n", 2, EditMode::Exact, 1));
+    // replace_all: one place is fine
+    assert!(edited("one two", "two", "2", true, "one 2", 1, EditMode::Exact, 1));
+    // replace_all: occurrences do not overlap
+    assert!(edited("abababa", "aba", "X", true, "XbX", 2, EditMode::Exact, 1));
+    // occurrences do not overlap, so "aa" is in "aaa" once
+    assert!(edited("aaa", "aa", "b", false, "ba", 1, EditMode::Exact, 1));
+    // replace_all: new text that holds the old text is not replaced again
+    assert!(edited("a a", "a", "aa", true, "aa aa", 2, EditMode::Exact, 1));
+    // replace_all: first line is the first place
+    assert!(edited("x\ny\nz\ny\n", "y", "Y", true, "x\nY\nz\nY\n", 2, EditMode::Exact, 2));
+    // replace_all false is the same as leaving it out
+    assert!(refused("a\na\n", "a", "b", false, EditErrorCode::Ambiguous, 2, ""));
+}
+
+#[test]
+fn empty_old_and_no_change() {
+    // empty_old: the file has text
+    assert!(refused("abc", "", "x", false, EditErrorCode::EmptyOld, 0, ""));
+    // empty old on an empty file writes the new text
+    assert!(edited("", "", "hello\n", false, "hello\n", 1, EditMode::Exact, 1));
+    // empty old and empty new on an empty file is still ok
+    assert!(edited("", "", "", false, "", 1, EditMode::Exact, 1));
+    // empty old on an empty file: CRLF in the new text becomes LF
+    assert!(edited("", "", "a\r\nb\r\n", false, "a\nb\n", 1, EditMode::Exact, 1));
+    // no_change: same text
+    assert!(refused("abc", "b", "b", false, EditErrorCode::NoChange, 0, ""));
+    // no_change comes before the search
+    assert!(refused("abc", "zzz", "zzz", false, EditErrorCode::NoChange, 0, ""));
+    // no_change: old and new differ only in line endings
+    assert!(refused("a\r\nb\r\n", "a\r\nb", "a\nb", false, EditErrorCode::NoChange, 0, ""));
+    // not_found in an empty file
+    assert!(refused("", "something", "x", false, EditErrorCode::NotFound, 0, ""));
+}
+
+#[test]
+fn line_endings_are_kept() {
+    // CRLF file, LF arguments
+    assert!(edited("x\r\ny\r\nz\r\n", "y", "Y", false, "x\r\nY\r\nz\r\n", 1, EditMode::Exact, 2));
+    // CRLF file, old spans lines with LF
+    assert!(edited("a\r\nb\r\nc\r\n", "a\nb", "1\n2\n3", false, "1\r\n2\r\n3\r\nc\r\n", 1, EditMode::Exact, 1));
+    // CRLF file, old spans lines with CRLF
+    assert!(edited("a\r\nb\r\nc\r\n", "a\r\nb", "1\r\n2", false, "1\r\n2\r\nc\r\n", 1, EditMode::Exact, 1));
+    // LF file, CRLF arguments
+    assert!(edited("a\nb\nc\n", "a\r\nb", "x\r\ny", false, "x\ny\nc\n", 1, EditMode::Exact, 1));
+    // CRLF file, new text adds lines
+    assert!(edited("k: 1\r\n", "k: 1", "k: 1\nj: 2", false, "k: 1\r\nj: 2\r\n", 1, EditMode::Exact, 1));
+    // CRLF file without a final newline
+    assert!(edited("a\r\nb", "b", "c", false, "a\r\nc", 1, EditMode::Exact, 2));
+    // mixed endings, mostly CRLF: every line end becomes CRLF
+    assert!(edited("a\r\nb\r\nc\nd", "d", "D", false, "a\r\nb\r\nc\r\nD", 1, EditMode::Exact, 4));
+    // mixed endings, a tie counts as LF
+    assert!(edited("a\r\nb\nc", "c", "C", false, "a\nb\nC", 1, EditMode::Exact, 3));
+    // a lone CR is left alone
+    assert!(edited("a\rb\nc\n", "c", "C", false, "a\rb\nC\n", 1, EditMode::Exact, 2));
+    // CRLF file, delete a line
+    assert!(edited("a\r\nb\r\nc\r\n", "b\n", "", false, "a\r\nc\r\n", 1, EditMode::Exact, 2));
+}
+
+#[test]
+fn unicode_text() {
+    // CJK text
+    assert!(edited("\u{540d}\u{524d} = \"\u{592a}\u{90ce}\"\n\u{5e74}\u{9f62} = 20\n", "\u{592a}\u{90ce}", "\u{82b1}\u{5b50}", false, "\u{540d}\u{524d} = \"\u{82b1}\u{5b50}\"\n\u{5e74}\u{9f62} = 20\n", 1, EditMode::Exact, 1));
+    // emoji
+    assert!(edited("status: \u{1f680} ready\n", "\u{1f680}", "\u{2705}", false, "status: \u{2705} ready\n", 1, EditMode::Exact, 1));
+    // first line counts lines, not bytes
+    assert!(edited("\u{3b1}\n\u{3b2}\n\u{3b3}\n", "\u{3b3}", "\u{3b4}", false, "\u{3b1}\n\u{3b2}\n\u{3b4}\n", 1, EditMode::Exact, 3));
+    // combining mark, same form
+    assert!(edited("cafe\u{301} au lait\n", "cafe\u{301}", "the\u{301}", false, "the\u{301} au lait\n", 1, EditMode::Exact, 1));
+    // combining mark: the composed form does not match the decomposed one
+    assert!(refused("cafe\u{301}\n", "caf\u{e9}", "x", false, EditErrorCode::NotFound, 0, ""));
+    // emoji joined with ZWJ, trailing spaces in the file
+    assert!(edited("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} family  \nnext\n", "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} family\nnext", "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} home\nnext", false, "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} home\nnext\n", 1, EditMode::TrailingWs, 1));
+    // CJK line with trailing spaces in the file
+    assert!(edited("\u{540d}\u{524d} = \u{592a}\u{90ce}  \n", "\u{540d}\u{524d} = \u{592a}\u{90ce}\n", "\u{540d}\u{524d} = \u{82b1}\u{5b50}\n", false, "\u{540d}\u{524d} = \u{82b1}\u{5b50}\n", 1, EditMode::TrailingWs, 1));
+    // an ideographic space is not a blank
+    assert!(refused("x\u{3000}\n", "x\n", "y\n", false, EditErrorCode::NotFound, 0, ""));
+}
+
+#[test]
+fn trailing_spaces_and_dropped_newlines() {
+    // trailing_ws: old has trailing spaces the file lacks
+    assert!(edited("function a() {\n    return 1;\n}\n", "function a() {  \n    return 1;", "function a() {\n    return 3;", false, "function a() {\n    return 3;\n}\n", 1, EditMode::TrailingWs, 1));
+    // trailing_ws: file has a trailing tab
+    assert!(edited("a\t\nb\n", "a\nb", "A\nB", false, "A\nB\n", 1, EditMode::TrailingWs, 1));
+    // trailing_ws: a final newline in old and new is dropped from both
+    assert!(edited("x  \ny\n", "x\n", "X\n", false, "X\ny\n", 1, EditMode::TrailingWs, 1));
+    // trailing_ws: final newline dropped from old, new has none
+    assert!(edited("x  \ny\n", "x\n", "X", false, "X\ny\n", 1, EditMode::TrailingWs, 1));
+    // trailing_ws: deleting a line leaves no empty line
+    assert!(edited("a\nfoo  \nb\n", "foo\n", "", false, "a\nb\n", 1, EditMode::TrailingWs, 2));
+    // trailing_ws: old without a final newline, empty new leaves an empty line
+    assert!(edited("a\nfoo  \nb\n", "foo \t", "", false, "a\n\nb\n", 1, EditMode::TrailingWs, 2));
+    // trailing_ws: a leading newline in old and new is dropped from both
+    assert!(edited("a\nfoo  \nb\n", "\nfoo\nb", "\nFOO\nB", false, "a\nFOO\nB\n", 1, EditMode::TrailingWs, 2));
+    // trailing_ws: leading newline dropped from old only
+    assert!(edited("a\nfoo  \nb\n", "\nfoo\nb", "X", false, "a\nX\n", 1, EditMode::TrailingWs, 2));
+}
+
+#[test]
+fn whole_line_windows() {
+    // trailing_ws: ambiguous
+    assert!(refused("foo \nbar\nfoo  \nbar\n", "foo\nbar", "x", false, EditErrorCode::Ambiguous, 2, ""));
+    // trailing_ws: replace_all
+    assert!(edited("foo \nbar\nfoo  \nbar\n", "foo\nbar", "x", true, "x\nx\n", 2, EditMode::TrailingWs, 1));
+    // trailing_ws: windows do not overlap
+    assert!(edited("a \na \na \n", "a\na", "b", true, "b\na \n", 1, EditMode::TrailingWs, 1));
+    // trailing_ws: last line, no final newline
+    assert!(edited("a\nb  ", "b\n", "c\n", false, "a\nc", 1, EditMode::TrailingWs, 2));
+    // trailing_ws: delete the last line, no final newline
+    assert!(edited("a\nb  ", "b\n", "", false, "a", 1, EditMode::TrailingWs, 2));
+    // trailing_ws: delete the only line
+    assert!(edited("foo  \n", "foo\n", "", false, "", 1, EditMode::TrailingWs, 1));
+    // line modes are skipped when old is only blanks
+    assert!(refused("a\n\n\nb\n", "  \n  ", "x", false, EditErrorCode::NotFound, 0, ""));
+}
+
+#[test]
+fn indentation_fits_the_file() {
+    // indent: old has no indentation, the file has four spaces
+    assert!(edited("function a() {\n    return 1;\n}\n", "return 1;  \n}", "return 3;\n}", false, "function a() {\n    return 3;\n}\n", 1, EditMode::Indent, 2));
+    // indent: spaces in old, tabs in the file, new lines go deeper
+    assert!(edited("def f(x):\n\tif x:\n\t\treturn 1\n\treturn 0\n", "    if x:\n        return 1", "    if x:\n        y = 2\n        if y:\n            return y\n        return 1", false, "def f(x):\n\tif x:\n\t\ty = 2\n\t\tif y:\n\t\t\treturn y\n\t\treturn 1\n\treturn 0\n", 1, EditMode::Indent, 2));
+    // indent: wrapping lines in a block makes them deeper
+    assert!(edited("function g() {\n  a();\n  b();\n}\n", "    a();\n    b();", "    if (ok) {\n        a();\n        b();\n    }", false, "function g() {\n  if (ok) {\n      a();\n      b();\n  }\n}\n", 1, EditMode::Indent, 2));
+    // indent: one tab level in the file, four spaces in old, a deeper new line
+    assert!(edited("\treturn 1\n", "    return 1", "    if x:\n        return 1", false, "\tif x:\n\t\treturn 1\n", 1, EditMode::Indent, 1));
+    // indent: a new line shallower than anything in old
+    assert!(edited("a:\n\t\tb()\n", "        b()", "    c:\n        b()", false, "a:\n\tc:\n\t\tb()\n", 1, EditMode::Indent, 2));
+    // indent: file is deeper than old, two levels
+    assert!(edited("class A {\n    void f() {\n        x = 1;\n    }\n}\n", "void f() {\n    x = 1;\n}", "void f() {\n    x = 2;\n    y = 3;\n}", false, "class A {\n    void f() {\n        x = 2;\n        y = 3;\n    }\n}\n", 1, EditMode::Indent, 2));
+    // indent: file is shallower than old
+    assert!(edited("if a:\n  b()\n  c()\n", "        b()\n        c()", "        b()\n        d()\n        c()", false, "if a:\n  b()\n  d()\n  c()\n", 1, EditMode::Indent, 2));
+    // indent: step found from two depths, spaces to tabs
+    assert!(edited("\tfor x in y:\n\t\tprint(x)\n", "  for x in y:\n    print(x)", "  for x in y:\n    if x:\n      print(x)", false, "\tfor x in y:\n\t\tif x:\n\t\t\tprint(x)\n", 1, EditMode::Indent, 1));
+    // indent: tabs in old, spaces in the file
+    assert!(edited("    if x:\n        return 1\n", "\tif x:\n\t\treturn 1", "\tif x:\n\t\ty = 1\n\t\treturn y", false, "    if x:\n        y = 1\n        return y\n", 1, EditMode::Indent, 1));
+    // indent: one depth, tabs in old become spaces for a deeper line
+    assert!(edited("    a()\n", "\ta()", "\tif b:\n\t\ta()", false, "    if b:\n        a()\n", 1, EditMode::Indent, 1));
+}
+
+#[test]
+fn indentation_edge_cases() {
+    // indent: blank replacement lines stay empty
+    assert!(edited("  x\n  y\n", "x\ny", "x\n   \n\ny", false, "  x\n\n\n  y\n", 1, EditMode::Indent, 1));
+    // indent: an empty line inside the window
+    assert!(edited("    a\n\n    b\n", "a\n\nb", "a\n\nc", false, "    a\n\n    c\n", 1, EditMode::Indent, 1));
+    // indent: ambiguous
+    assert!(refused("\tgo()\n\tend\nz\n  go()\n  end\n", "go()\nend", "stop()\nend", false, EditErrorCode::Ambiguous, 2, ""));
+    // indent: replace_all gives each place its own indentation
+    assert!(edited("\tgo()\n\tend\nz\n  go()\n  end\n", "go()\nend", "stop()\nend", true, "\tstop()\n\tend\nz\n  stop()\n  end\n", 2, EditMode::Indent, 1));
+    // indent: shallower new line, the file cannot lose that much
+    assert!(edited("x:\n  b()\n", "        b()", "    c:\n        b()", false, "x:\n  c:\n  b()\n", 1, EditMode::Indent, 2));
+    // indent: shallower new line loses the same amount in the file
+    assert!(edited("class:\n        deep()\n", "    deep() ", "pass\n    deep()", false, "class:\n    pass\n        deep()\n", 1, EditMode::Indent, 2));
+    // indent: CRLF file
+    assert!(edited("if x:\r\n    y = 1\r\n", "if x:\n  y = 1", "if x:\n  y = 2\n  z = 3", false, "if x:\r\n    y = 2\r\n    z = 3\r\n", 1, EditMode::Indent, 1));
+    // indent: delete a line
+    assert!(edited("    a\n    b\n", "a  \n", "", false, "    b\n", 1, EditMode::Indent, 1));
+    // indent: last line, no final newline
+    assert!(edited("x\n\ty", "y \n", "z\n", false, "x\n\tz", 1, EditMode::Indent, 2));
+    // trailing_ws wins over indent when both could match
+    assert!(edited("a\n  a  \n", "a \n", "b\n", false, "b\n  a  \n", 1, EditMode::TrailingWs, 1));
+}
+
+#[test]
+fn hints_for_text_that_is_not_found() {
+    // hint: the closest line
+    assert!(refused("hello world line\n", "hello wurld", "x", false, EditErrorCode::NotFound, 0, "1|hello world line"));
+    // hint: the first best line wins
+    assert!(refused("abcdX\nabcdY\nabcdZ\n", "abcdQ", "x", false, EditErrorCode::NotFound, 0, "1|abcdX"));
+    // hint: a later line can be closer
+    assert!(refused("ab\nabcdefg\nabcd\n", "abcdefz", "x", false, EditErrorCode::NotFound, 0, "2|abcdefg"));
+    // hint: none under four shared characters
+    assert!(refused("abc\nxyz\n", "abcq", "x", false, EditErrorCode::NotFound, 0, ""));
+    // hint: four shared characters is enough
+    assert!(refused("abcd\n", "abcdefgh", "x", false, EditErrorCode::NotFound, 0, "1|abcd"));
+    // hint: lines are compared and shown without their indentation
+    assert!(refused("    return value;\n", "\treturn valu3;", "x", false, EditErrorCode::NotFound, 0, "1|return value;"));
+    // hint: uses the first non-empty line of old
+    assert!(refused("alpha beta\n", "\n\n  alpha gamma\nzzz", "x", false, EditErrorCode::NotFound, 0, "1|alpha beta"));
+    // hint: text is cut at 200 characters
+    let mut t1 = String::new();
+    t1.push_str(&rep("a", 250));
+    t1.push_str("\n");
+    let mut t2 = String::new();
+    t2.push_str("1|");
+    t2.push_str(&rep("a", 200));
+    assert!(refused(t1.as_str(), "aaaab", "x", false, EditErrorCode::NotFound, 0, t2.as_str()));
+    // hint: the cut never splits an emoji
+    let mut t3 = String::new();
+    t3.push_str(&rep("a", 199));
+    t3.push_str("\u{1f600}\u{1f600}tail\n");
+    let mut t4 = String::new();
+    t4.push_str("1|");
+    t4.push_str(&rep("a", 199));
+    t4.push_str("\u{1f600}");
+    assert!(refused(t3.as_str(), "aaaaX", "x", false, EditErrorCode::NotFound, 0, t4.as_str()));
+    // hint: CJK lines
+    assert!(refused("\u{8a2d}\u{5b9a}\u{3092}\u{8aad}\u{307f}\u{8fbc}\u{3080}\n\u{8a2d}\u{5b9a}\u{3092}\u{4fdd}\u{5b58}\u{3059}\u{308b}\n", "\u{8a2d}\u{5b9a}\u{3092}\u{4fdd}\u{5b58}\u{3057}\u{305f}", "x", false, EditErrorCode::NotFound, 0, "2|\u{8a2d}\u{5b9a}\u{3092}\u{4fdd}\u{5b58}\u{3059}\u{308b}"));
+}
+
+#[test]
+fn the_sentences_are_the_ones_of_the_page() {
+    assert!(EDIT_MESSAGE_NOT_FOUND == "old_string was not found in the file. Read the file again and copy the exact text, including spaces.");
+    assert!(edit_message_ambiguous(2) == "old_string appears 2 times. Add more surrounding lines so it is unique, or set replace_all to true.");
+    assert!(EDIT_MESSAGE_NO_CHANGE == "old_string and new_string are the same, so there is nothing to change.");
+    assert!(EDIT_MESSAGE_EMPTY_OLD == "old_string is empty. Give the exact text to replace, or use write_file to replace the whole file.");
+    assert!(EditMode::TrailingWs.as_str() == "trailing_ws" && EditErrorCode::NotFound.as_str() == "not_found");
+}
+
+// ---------- diff.json ----------
+
+#[test]
+fn diffs_of_small_texts() {
+    // identical texts
+    assert!(hunks_text("a\nb\n", "a\nb\n", DEFAULT_CONTEXT) == "");
+    assert!(round_trip("a\nb\n", "a\nb\n", DEFAULT_CONTEXT));
+    // both empty
+    assert!(hunks_text("", "", DEFAULT_CONTEXT) == "");
+    assert!(round_trip("", "", DEFAULT_CONTEXT));
+    // a final newline is not a line
+    assert!(hunks_text("a\nb", "a\nb\n", DEFAULT_CONTEXT) == "");
+    assert!(round_trip("a\nb", "a\nb\n", DEFAULT_CONTEXT));
+    // CRLF and LF texts with the same lines
+    assert!(hunks_text("a\r\nb\r\n", "a\nb\n", DEFAULT_CONTEXT) == "");
+    assert!(round_trip("a\r\nb\r\n", "a\nb\n", DEFAULT_CONTEXT));
+    // one empty line against no text
+    assert!(hunks_text("\n", "", DEFAULT_CONTEXT) == "@@ -1,1 +0,0 @@\n-\n");
+    assert!(round_trip("\n", "", DEFAULT_CONTEXT));
+    // only additions: into an empty text
+    assert!(hunks_text("", "x\ny\n", DEFAULT_CONTEXT) == "@@ -0,0 +1,2 @@\n+x\n+y\n");
+    assert!(round_trip("", "x\ny\n", DEFAULT_CONTEXT));
+    // only deletions: down to an empty text
+    assert!(hunks_text("x\ny\n", "", DEFAULT_CONTEXT) == "@@ -1,2 +0,0 @@\n-x\n-y\n");
+    assert!(round_trip("x\ny\n", "", DEFAULT_CONTEXT));
+    // append at the end
+    assert!(hunks_text("a\nb\n", "a\nb\nc\n", DEFAULT_CONTEXT) == "@@ -1,2 +1,3 @@\n a\n b\n+c\n");
+    assert!(round_trip("a\nb\n", "a\nb\nc\n", DEFAULT_CONTEXT));
+    // insert at the top
+    assert!(hunks_text("b\nc\n", "a\nb\nc\n", DEFAULT_CONTEXT) == "@@ -1,2 +1,3 @@\n+a\n b\n c\n");
+    assert!(round_trip("b\nc\n", "a\nb\nc\n", DEFAULT_CONTEXT));
+    // delete in the middle
+    assert!(hunks_text("a\nb\nc\n", "a\nc\n", DEFAULT_CONTEXT) == "@@ -1,3 +1,2 @@\n a\n-b\n c\n");
+    assert!(round_trip("a\nb\nc\n", "a\nc\n", DEFAULT_CONTEXT));
+    // insert among equal lines goes after them
+    assert!(hunks_text("x\nx\n", "x\nx\nx\n", DEFAULT_CONTEXT) == "@@ -1,2 +1,3 @@\n x\n x\n+x\n");
+    assert!(round_trip("x\nx\n", "x\nx\nx\n", DEFAULT_CONTEXT));
+    // delete among equal lines takes the last one
+    assert!(hunks_text("a\na\na\n", "a\na\n", DEFAULT_CONTEXT) == "@@ -1,3 +1,2 @@\n a\n a\n-a\n");
+    assert!(round_trip("a\na\na\n", "a\na\n", DEFAULT_CONTEXT));
+    // one of two empty lines removed
+    assert!(hunks_text("a\n\n\nb\n", "a\n\nb\n", DEFAULT_CONTEXT) == "@@ -1,4 +1,3 @@\n a\n \n-\n b\n");
+    assert!(round_trip("a\n\n\nb\n", "a\n\nb\n", DEFAULT_CONTEXT));
+}
+
+#[test]
+fn diff_hunks_and_their_context() {
+    // change in the middle, three lines of context
+    assert!(hunks_text("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\n", "l1\nl2\nl3\nL4\nl5\nl6\nl7\nl8\n", DEFAULT_CONTEXT) == "@@ -1,7 +1,7 @@\n l1\n l2\n l3\n-l4\n+L4\n l5\n l6\n l7\n");
+    assert!(round_trip("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\n", "l1\nl2\nl3\nL4\nl5\nl6\nl7\nl8\n", DEFAULT_CONTEXT));
+    // change at the first line
+    assert!(hunks_text("l1\nl2\nl3\nl4\nl5\n", "L1\nl2\nl3\nl4\nl5\n", DEFAULT_CONTEXT) == "@@ -1,4 +1,4 @@\n-l1\n+L1\n l2\n l3\n l4\n");
+    assert!(round_trip("l1\nl2\nl3\nl4\nl5\n", "L1\nl2\nl3\nl4\nl5\n", DEFAULT_CONTEXT));
+    // change at the last line
+    assert!(hunks_text("l1\nl2\nl3\nl4\nl5\n", "l1\nl2\nl3\nl4\nL5\n", DEFAULT_CONTEXT) == "@@ -2,4 +2,4 @@\n l2\n l3\n l4\n-l5\n+L5\n");
+    assert!(round_trip("l1\nl2\nl3\nl4\nl5\n", "l1\nl2\nl3\nl4\nL5\n", DEFAULT_CONTEXT));
+    // changes at both ends make two hunks
+    assert!(hunks_text("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n", "L1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nL12\n", DEFAULT_CONTEXT) == "@@ -1,4 +1,4 @@\n-l1\n+L1\n l2\n l3\n l4\n@@ -9,4 +9,4 @@\n l9\n l10\n l11\n-l12\n+L12\n");
+    assert!(round_trip("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n", "L1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nL12\n", DEFAULT_CONTEXT));
+    // hunks merge when their context touches (6 lines between)
+    assert!(hunks_text("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n", "l1\nL2\nl3\nl4\nl5\nl6\nl7\nl8\nL9\nl10\n", DEFAULT_CONTEXT) == "@@ -1,10 +1,10 @@\n l1\n-l2\n+L2\n l3\n l4\n l5\n l6\n l7\n l8\n-l9\n+L9\n l10\n");
+    assert!(round_trip("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\n", "l1\nL2\nl3\nl4\nl5\nl6\nl7\nl8\nL9\nl10\n", DEFAULT_CONTEXT));
+    // hunks stay apart with 7 lines between
+    assert!(hunks_text("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\n", "l1\nL2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nL10\nl11\n", DEFAULT_CONTEXT) == "@@ -1,5 +1,5 @@\n l1\n-l2\n+L2\n l3\n l4\n l5\n@@ -7,5 +7,5 @@\n l7\n l8\n l9\n-l10\n+L10\n l11\n");
+    assert!(round_trip("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\n", "l1\nL2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nL10\nl11\n", DEFAULT_CONTEXT));
+    // deletions come before insertions inside a change
+    assert!(hunks_text("a\nb\nc\n", "x\ny\nz\n", DEFAULT_CONTEXT) == "@@ -1,3 +1,3 @@\n-a\n-b\n-c\n+x\n+y\n+z\n");
+    assert!(round_trip("a\nb\nc\n", "x\ny\nz\n", DEFAULT_CONTEXT));
+    // two lines replaced by two
+    assert!(hunks_text("1\n2\n3\n4\n", "1\nA\nB\n4\n", DEFAULT_CONTEXT) == "@@ -1,4 +1,4 @@\n 1\n-2\n-3\n+A\n+B\n 4\n");
+    assert!(round_trip("1\n2\n3\n4\n", "1\nA\nB\n4\n", DEFAULT_CONTEXT));
+    // a change and a later addition
+    assert!(hunks_text("a\nb\nc\n", "a\nx\nc\ny\n", DEFAULT_CONTEXT) == "@@ -1,3 +1,4 @@\n a\n-b\n+x\n c\n+y\n");
+    assert!(round_trip("a\nb\nc\n", "a\nx\nc\ny\n", DEFAULT_CONTEXT));
+    // a difference in trailing spaces is a change
+    assert!(hunks_text("x\n", "x \n", DEFAULT_CONTEXT) == "@@ -1,1 +1,1 @@\n-x\n+x \n");
+    assert!(round_trip("x\n", "x \n", DEFAULT_CONTEXT));
+    // Unicode lines
+    assert!(hunks_text("\u{540d}\u{524d}\n\u{1f680}\ne\u{301}\n", "\u{540d}\u{524d}\n\u{2705}\ne\u{301}\n", DEFAULT_CONTEXT) == "@@ -1,3 +1,3 @@\n \u{540d}\u{524d}\n-\u{1f680}\n+\u{2705}\n e\u{301}\n");
+    assert!(round_trip("\u{540d}\u{524d}\n\u{1f680}\ne\u{301}\n", "\u{540d}\u{524d}\n\u{2705}\ne\u{301}\n", DEFAULT_CONTEXT));
+    // CRLF texts, lines are shown without the CR
+    assert!(hunks_text("a\r\nb\r\n", "a\r\nc\r\n", DEFAULT_CONTEXT) == "@@ -1,2 +1,2 @@\n a\n-b\n+c\n");
+    assert!(round_trip("a\r\nb\r\n", "a\r\nc\r\n", DEFAULT_CONTEXT));
+    // no final newline on either side
+    assert!(hunks_text("a\nb", "a\nc", DEFAULT_CONTEXT) == "@@ -1,2 +1,2 @@\n a\n-b\n+c\n");
+    assert!(round_trip("a\nb", "a\nc", DEFAULT_CONTEXT));
+    // a block that moved
+    assert!(hunks_text("a\nb\nc\nd\n", "c\nd\na\nb\n", DEFAULT_CONTEXT) == "@@ -1,4 +1,4 @@\n-a\n-b\n c\n d\n+a\n+b\n");
+    assert!(round_trip("a\nb\nc\nd\n", "c\nd\na\nb\n", DEFAULT_CONTEXT));
+    // lines that start with + - and space keep them
+    assert!(hunks_text("+a\n-b\n c\n", "+a\n-B\n c\n", DEFAULT_CONTEXT) == "@@ -1,3 +1,3 @@\n +a\n--b\n+-B\n  c\n");
+    assert!(round_trip("+a\n-b\n c\n", "+a\n-B\n c\n", DEFAULT_CONTEXT));
+}
+
+#[test]
+fn diffs_with_other_context_sizes() {
+    // context 0: a change
+    assert!(hunks_text("a\nb\nc\n", "a\nB\nc\n", 0) == "@@ -2,1 +2,1 @@\n-b\n+B\n");
+    assert!(round_trip("a\nb\nc\n", "a\nB\nc\n", 0));
+    // context 0: an insertion uses the line before it on the old side
+    assert!(hunks_text("a\nc\n", "a\nb\nc\n", 0) == "@@ -1,0 +2,1 @@\n+b\n");
+    assert!(round_trip("a\nc\n", "a\nb\nc\n", 0));
+    // context 0: a deletion uses the line before it on the new side
+    assert!(hunks_text("a\nb\nc\n", "a\nc\n", 0) == "@@ -2,1 +1,0 @@\n-b\n");
+    assert!(round_trip("a\nb\nc\n", "a\nc\n", 0));
+    // context 0: an insertion at the top is line 0 on the old side
+    assert!(hunks_text("b\n", "a\nb\n", 0) == "@@ -0,0 +1,1 @@\n+a\n");
+    assert!(round_trip("b\n", "a\nb\n", 0));
+    // context 0: a deletion at the top is line 0 on the new side
+    assert!(hunks_text("a\nb\n", "b\n", 0) == "@@ -1,1 +0,0 @@\n-a\n");
+    assert!(round_trip("a\nb\n", "b\n", 0));
+    // context 0: neighbouring changes are one hunk, others are apart
+    assert!(hunks_text("l1\nl2\nl3\nl4\nl5\nl6\n", "l1\nL2\nL3\nl4\nL5\nl6\n", 0) == "@@ -2,2 +2,2 @@\n-l2\n-l3\n+L2\n+L3\n@@ -5,1 +5,1 @@\n-l5\n+L5\n");
+    assert!(round_trip("l1\nl2\nl3\nl4\nl5\nl6\n", "l1\nL2\nL3\nl4\nL5\nl6\n", 0));
+    // context 1
+    assert!(hunks_text("l1\nl2\nl3\nl4\nl5\nl6\nl7\n", "l1\nl2\nl3\nL4\nl5\nl6\nl7\n", 1) == "@@ -3,3 +3,3 @@\n l3\n-l4\n+L4\n l5\n");
+    assert!(round_trip("l1\nl2\nl3\nl4\nl5\nl6\nl7\n", "l1\nl2\nl3\nL4\nl5\nl6\nl7\n", 1));
+    // context 1: hunks merge with 2 lines between, not with 3
+    assert!(hunks_text("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\n", "l1\nL2\nl3\nl4\nL5\nl6\nl7\nl8\nL9\n", 1) == "@@ -1,6 +1,6 @@\n l1\n-l2\n+L2\n l3\n l4\n-l5\n+L5\n l6\n@@ -8,2 +8,2 @@\n l8\n-l9\n+L9\n");
+    assert!(round_trip("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\n", "l1\nL2\nl3\nl4\nL5\nl6\nl7\nl8\nL9\n", 1));
+    // context larger than the text
+    assert!(hunks_text("a\nb\n", "a\nB\n", 10) == "@@ -1,2 +1,2 @@\n a\n-b\n+B\n");
+    assert!(round_trip("a\nb\n", "a\nB\n", 10));
+}
+
+#[test]
+fn diff_stats() {
+    // stat: identical
+    assert!(stat_is("a\nb\n", "a\nb\n", 0, 0));
+    // stat: one line changed
+    assert!(stat_is("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\n", "l1\nl2\nl3\nL4\nl5\nl6\nl7\nl8\n", 1, 1));
+    // stat: only additions
+    assert!(stat_is("", "x\ny\n", 2, 0));
+    // stat: only deletions
+    assert!(stat_is("x\ny\nz\n", "", 0, 3));
+    // stat: everything replaced
+    assert!(stat_is("a\nb\nc\n", "x\ny\n", 2, 3));
+    // stat: a final newline does not count
+    assert!(stat_is("a", "a\n", 0, 0));
+    // stat: a block that moved
+    assert!(stat_is("a\nb\nc\nd\n", "c\nd\na\nb\n", 2, 2));
+}
+
+#[test]
+fn unified_diffs() {
+    // unified: identical texts give an empty string
+    assert!(unified_diff("p", "a\n", "a\n", DEFAULT_CONTEXT) == "");
+    // unified: a new file
+    assert!(unified_diff("p", "", "x\n", DEFAULT_CONTEXT) == "--- a/p\n+++ b/p\n@@ -0,0 +1,1 @@\n+x\n");
+    // unified: a deleted file
+    assert!(unified_diff("old.txt", "x\ny\n", "", DEFAULT_CONTEXT) == "--- a/old.txt\n+++ b/old.txt\n@@ -1,2 +0,0 @@\n-x\n-y\n");
+    // unified: one change, path with folders and a space
+    assert!(unified_diff("src/my file.ts", "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\n", "l1\nl2\nl3\nL4\nl5\nl6\nl7\nl8\n", DEFAULT_CONTEXT) == "--- a/src/my file.ts\n+++ b/src/my file.ts\n@@ -1,7 +1,7 @@\n l1\n l2\n l3\n-l4\n+L4\n l5\n l6\n l7\n");
+    // unified: two hunks
+    assert!(unified_diff("f", "l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\n", "L1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nL12\n", DEFAULT_CONTEXT) == "--- a/f\n+++ b/f\n@@ -1,4 +1,4 @@\n-l1\n+L1\n l2\n l3\n l4\n@@ -9,4 +9,4 @@\n l9\n l10\n l11\n-l12\n+L12\n");
+    // unified: context 0
+    assert!(unified_diff("f", "a\nc\n", "a\nb\nc\n", 0) == "--- a/f\n+++ b/f\n@@ -1,0 +2,1 @@\n+b\n");
+    // unified: every line ends in a newline, also when the text does not
+    assert!(unified_diff("f", "a", "b", DEFAULT_CONTEXT) == "--- a/f\n+++ b/f\n@@ -1,1 +1,1 @@\n-a\n+b\n");
+    // unified: texts that differ only in the final newline give an empty string
+    assert!(unified_diff("f", "a", "a\n", DEFAULT_CONTEXT) == "");
+}
+
+#[test]
+fn two_thousand_edit_steps_is_the_limit() {
+    // series: 2,000 edit steps are still searched
+    let (a1, b1) = series_texts(5000, 0, 2, 1000);
+    assert!(stat_is(a1.as_str(), b1.as_str(), 1000, 1000));
+    // series: past 2,000 edit steps the middle is replaced whole
+    let (a2, b2) = series_texts(5000, 0, 2, 1001);
+    assert!(stat_is(a2.as_str(), b2.as_str(), 2001, 2001));
+    // series: past 2,000 edit steps there is one hunk
+    let (a3, b3) = series_texts(5000, 0, 2, 1001);
+    assert!(hunk_shapes(a3.as_str(), b3.as_str(), DEFAULT_CONTEXT) == "1,2004,1,2004;");
+}
+
+#[test]
+fn twenty_thousand_lines_is_the_limit() {
+    // series: a middle of 20,000 lines is still searched
+    let (a1, b1) = series_texts(20010, 5, 19999, 2);
+    assert!(stat_is(a1.as_str(), b1.as_str(), 2, 2));
+    // series: a middle of more than 20,000 lines is replaced whole
+    let (a2, b2) = series_texts(20010, 5, 20000, 2);
+    assert!(stat_is(a2.as_str(), b2.as_str(), 20001, 20001));
+}
+
+#[test]
+fn changes_scattered_over_a_long_text() {
+    // series: 50 changes scattered over 5,000 lines
+    let (a1, b1) = series_texts(5000, 40, 100, 50);
+    let mut want1 = String::new();
+    let mut k1: usize = 0;
+    while k1 < 50 {
+        want1.push_str(&format!("{},7,{},7;", 38 + 100 * k1, 38 + 100 * k1));
+        k1 += 1;
+    }
+    assert!(hunk_shapes(a1.as_str(), b1.as_str(), DEFAULT_CONTEXT) == want1.as_str());
+}

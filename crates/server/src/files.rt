@@ -1,0 +1,725 @@
+//! The project sandbox: joining a path to the root, refusing symbolic links, reading with
+//! a cap, writing through a temporary file, listing a folder and walking the project.
+//!
+//! A path reaches the file system only through `resolve`, which normalizes it with the
+//! engine's rule, checks the result once more itself, joins it to the root and refuses it
+//! if any part of it is a symbolic link.
+
+#![dialect(Rust)]
+
+use std::fs::File;
+use std::io::{ErrorKind, Read, Write};
+use std::time::{Instant, UNIX_EPOCH};
+
+/// A walk gives up after this many folders, whatever they hold, or after this many
+/// seconds, and says that it was cut short.
+const MAX_FOLDERS: usize = 200_000;
+const WALK_SECONDS: u64 = 20;
+/// The longest project path the server takes, in bytes, and the longest single name in
+/// it (what Linux file systems take).
+const MAX_PATH_BYTES: usize = 4_000;
+const MAX_NAME_BYTES: usize = 255;
+/// The longest glob or ignore rule that is handed to the engine, in characters, the most
+/// {a,b} groups in it, and the most patterns that those groups may stand for.
+pub const MAX_PATTERN_CHARS: usize = 200;
+pub const MAX_PATTERN_GROUPS: usize = 8;
+pub const MAX_PATTERN_FANOUT: usize = 64;
+/// A .gitignore larger than this is not read.
+const MAX_IGNORE_BYTES: usize = 1_048_576;
+/// Times past this many seconds are written as 2^53 - 1 ms, the largest whole number that
+/// every JSON reader keeps exact.
+const MAX_SECONDS: u64 = 9_007_199_254_740;
+const MAX_MILLIS: u64 = 9_007_199_254_740_991;
+
+/// Why a file operation was refused. Each one is an error code of the bridge API.
+#[derive(Clone, Copy)]
+pub enum Refusal {
+    BadPath,
+    /// The path goes through a symbolic link.
+    Outside,
+    NotFound,
+    IsDir,
+    NotDir,
+    Exists,
+    TooLarge,
+    Denied,
+    /// Neither a file nor a folder: a pipe, a socket or a device.
+    NotFile,
+    /// A change that would touch the folder of the page itself (BRIDGE_API.md, rule 11).
+    PageFolder,
+    Io,
+}
+
+#[derive(Clone, Copy)]
+pub enum Kind {
+    File,
+    Dir,
+    /// A symbolic link, a socket, a device or another special file.
+    Other,
+}
+
+pub struct Info {
+    pub kind: Kind,
+    pub size: u64,
+    /// Milliseconds since 1970.
+    pub mtime: u64,
+}
+
+/// A file or folder: one entry of a listing, or one file of a walk.
+pub struct Item {
+    /// The name in a listing, the project path in a walk.
+    pub name: String,
+    pub is_dir: bool,
+    pub size: u64,
+    pub mtime: u64,
+}
+
+pub struct Resolved {
+    /// The normalized project path; "" is the root.
+    pub rel: String,
+    /// The same file as an absolute path.
+    pub full: String,
+}
+
+pub struct Walk {
+    pub files: Vec<Item>,
+    /// The indices of `files` in the order of their paths.
+    pub order: Vec<usize>,
+    /// The walk stopped early, so `files` is not everything.
+    pub truncated: bool,
+}
+
+// ---------- paths (no file system) ----------
+
+/// `rel` under `root`. `rel` is a normalized project path, and "" is the root itself.
+pub fn join_root(root: &str, rel: &str) -> String {
+    if rel.len() == 0 {
+        return String::from(root);
+    }
+    let mut out = String::with_capacity(root.len() + rel.len() + 1);
+    out.push_str(root);
+    if !root.ends_with('/') {
+        out.push('/');
+    }
+    out.push_str(rel);
+    out
+}
+
+/// Whether a path is what the engine's normalizePath promises: no '/' at either end, no
+/// empty, "." or ".." segment, no backslash and no control character. A name longer than
+/// a file system takes is refused here too. The server checks this itself after
+/// uc_paths::normalize_path, so the sandbox does not rest on that function alone.
+pub fn is_clean_relative(rel: &str) -> bool {
+    let b = rel.as_bytes();
+    if b.len() == 0 {
+        return true;
+    }
+    if b.len() > MAX_PATH_BYTES {
+        return false;
+    }
+    let mut start: usize = 0;
+    let mut i: usize = 0;
+    while i <= b.len() {
+        if i == b.len() || b[i] == b'/' {
+            let len = i - start;
+            if len == 0 || len > MAX_NAME_BYTES {
+                return false;
+            }
+            if len == 1 && b[start] == b'.' {
+                return false;
+            }
+            if len == 2 && b[start] == b'.' && b[start + 1] == b'.' {
+                return false;
+            }
+            start = i + 1;
+        } else {
+            let c = b[i];
+            if c < 0x20 || c == 0x7f || c == b'\\' {
+                return false;
+            }
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether a path has a ".." segment.
+pub fn has_dot_dot(path: &str) -> bool {
+    for part in path.split('/') {
+        if part == ".." {
+            return true;
+        }
+    }
+    false
+}
+
+/// The folder that holds a path: what comes before its last '/'.
+pub fn parent_of(path: &str) -> &str {
+    let b = path.as_bytes();
+    let mut i: usize = b.len();
+    while i > 0 {
+        if b[i - 1] == b'/' {
+            return if i == 1 { "/" } else { &path[..i - 1] };
+        }
+        i -= 1;
+    }
+    "."
+}
+
+/// The last segment of a path.
+pub fn base_name(path: &str) -> &str {
+    let b = path.as_bytes();
+    let mut i: usize = b.len();
+    while i > 0 {
+        if b[i - 1] == b'/' {
+            return &path[i..];
+        }
+        i -= 1;
+    }
+    path
+}
+
+/// Whether `path` is inside the folder `folder` (both normalized project paths).
+pub fn is_under(path: &str, folder: &str) -> bool {
+    let p = path.as_bytes();
+    let f = folder.as_bytes();
+    if f.len() == 0 || p.len() <= f.len() || p[f.len()] != b'/' {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < f.len() {
+        if p[i] != f[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether the absolute path `inner` is the folder `outer` or lies inside it.
+pub fn holds(outer: &str, inner: &str) -> bool {
+    let o = outer.as_bytes();
+    let n = inner.as_bytes();
+    if o.len() == 0 || n.len() < o.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < o.len() {
+        if n[i] != o[i] {
+            return false;
+        }
+        i += 1;
+    }
+    // the same path, or what follows in `inner` starts a new segment
+    n.len() == o.len() || o[o.len() - 1] == b'/' || n[o.len()] == b'/'
+}
+
+/// Whether changing `place` could change the page folder `page`: `place` is that folder,
+/// lies inside it, or is one of the folders that hold it (moving that one would move the
+/// page). Both are absolute paths, already in lower case.
+pub fn touches(place: &str, page: &str) -> bool {
+    holds(page, place) || holds(place, page)
+}
+
+/// An absolute path without empty, "." and ".." segments, worked out from the text alone.
+pub fn tidy_absolute(path: &str) -> String {
+    let mut kept: Vec<String> = Vec::new();
+    for part in path.split('/') {
+        if part.len() == 0 || part == "." {
+            continue;
+        }
+        if part == ".." {
+            let _ = kept.pop();
+            continue;
+        }
+        kept.push(String::from(part));
+    }
+    let mut out = String::with_capacity(path.len() + 1);
+    let mut k: usize = 0;
+    while k < kept.len() {
+        out.push('/');
+        out.push_str(kept[k].as_str());
+        k += 1;
+    }
+    if out.len() == 0 {
+        out.push('/');
+    }
+    out
+}
+
+/// How many patterns the engine's brace expansion makes of `pattern`: the product of the
+/// choices of its {a,b} groups, read from the left as the engine reads them. The count
+/// stops at `limit + 1`, so a pattern written to blow up costs nothing to refuse.
+pub fn brace_fanout(pattern: &str, limit: usize) -> usize {
+    let b = pattern.as_bytes();
+    let mut total: usize = 1;
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] != b'{' {
+            i += 1;
+            continue;
+        }
+        // The group ends at the next '}'. Without one the rest is plain text.
+        let mut close: usize = i + 1;
+        while close < b.len() && b[close] != b'}' {
+            close += 1;
+        }
+        if close >= b.len() {
+            break;
+        }
+        let mut choices: usize = 1;
+        let mut k: usize = i + 1;
+        while k < close {
+            if b[k] == b',' {
+                choices += 1;
+            }
+            k += 1;
+        }
+        if choices > limit || total > limit / choices {
+            return limit + 1;
+        }
+        total = total * choices;
+        i = close + 1;
+    }
+    total
+}
+
+/// How many {a,b} groups the engine's brace expansion reads in `pattern`.
+pub fn brace_groups(pattern: &str) -> usize {
+    let b = pattern.as_bytes();
+    let mut groups: usize = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] != b'{' {
+            i += 1;
+            continue;
+        }
+        let mut close: usize = i + 1;
+        while close < b.len() && b[close] != b'}' {
+            close += 1;
+        }
+        if close >= b.len() {
+            break;
+        }
+        groups += 1;
+        i = close + 1;
+    }
+    groups
+}
+
+/// How many characters a text has: its bytes that do not continue a character.
+pub fn char_count(text: &str) -> usize {
+    let b = text.as_bytes();
+    let mut count: usize = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        if (b[i] & 0xC0) != 0x80 {
+            count += 1;
+        }
+        i += 1;
+    }
+    count
+}
+
+/// Whether a glob or an ignore rule is short and plain enough to hand to the engine. For
+/// a pattern with a "*" its matcher sets aside (pattern + 1) x (path + 1) bytes and goes
+/// one call deeper for every "*", and it expands every {a,b} group first. So a pattern
+/// over 200 characters, with more than 8 groups, or standing for more than 64 patterns is
+/// refused instead of matched.
+pub fn pattern_is_safe(pattern: &str) -> bool {
+    // A character is at most four bytes, so most long patterns are refused without a scan.
+    pattern.len() <= MAX_PATTERN_CHARS * 4
+        && char_count(pattern) <= MAX_PATTERN_CHARS
+        && brace_groups(pattern) <= MAX_PATTERN_GROUPS
+        && brace_fanout(pattern, MAX_PATTERN_FANOUT) <= MAX_PATTERN_FANOUT
+}
+
+/// The first `count` bytes, or all of them when there are fewer.
+pub fn head_of(bytes: &[u8], count: usize) -> &[u8] {
+    if bytes.len() <= count { bytes } else { &bytes[..count] }
+}
+
+/// Milliseconds for a time in whole seconds and the milliseconds past them.
+pub fn millis(secs: u64, sub_millis: u32) -> u64 {
+    if secs >= MAX_SECONDS {
+        return MAX_MILLIS;
+    }
+    let extra: u64 = if sub_millis > 999 { 999 } else { sub_millis as u64 };
+    secs * 1000 + extra
+}
+
+/// Whether `a` sorts before `b`, byte by byte.
+pub fn text_less(a: &str, b: &str) -> bool {
+    let x = a.as_bytes();
+    let y = b.as_bytes();
+    let n = if x.len() < y.len() { x.len() } else { y.len() };
+    let mut i: usize = 0;
+    while i < n {
+        if x[i] != y[i] {
+            return x[i] < y[i];
+        }
+        i += 1;
+    }
+    x.len() < y.len()
+}
+
+/// The indices of `items` in the order of their names: a merge sort, so it stays quick
+/// for a folder with many thousands of files, and equal names keep their order.
+pub fn sorted_order(items: &Vec<Item>) -> Vec<usize> {
+    let n = items.len();
+    let mut order: Vec<usize> = Vec::with_capacity(n);
+    let mut i: usize = 0;
+    while i < n {
+        order.push(i);
+        i += 1;
+    }
+    let mut width: usize = 1;
+    while width < n {
+        let mut next: Vec<usize> = Vec::with_capacity(n);
+        let mut start: usize = 0;
+        while start < n {
+            let mid = if n - start > width { start + width } else { n };
+            let end = if n - mid > width { mid + width } else { n };
+            let mut a = start;
+            let mut b = mid;
+            while a < mid && b < end {
+                if text_less(items[order[b]].name.as_str(), items[order[a]].name.as_str()) {
+                    next.push(order[b]);
+                    b += 1;
+                } else {
+                    next.push(order[a]);
+                    a += 1;
+                }
+            }
+            while a < mid {
+                next.push(order[a]);
+                a += 1;
+            }
+            while b < end {
+                next.push(order[b]);
+                b += 1;
+            }
+            start = end;
+        }
+        order = next;
+        width = if width > n / 2 { n } else { width * 2 };
+    }
+    order
+}
+
+// ---------- the file system ----------
+
+/// The refusal for an error of the file system.
+pub fn refusal_of(kind: ErrorKind) -> Refusal {
+    match kind {
+        ErrorKind::NotFound => Refusal::NotFound,
+        ErrorKind::PermissionDenied => Refusal::Denied,
+        ErrorKind::ReadOnlyFilesystem => Refusal::Denied,
+        ErrorKind::AlreadyExists => Refusal::Exists,
+        ErrorKind::DirectoryNotEmpty => Refusal::Exists,
+        ErrorKind::NotADirectory => Refusal::NotDir,
+        ErrorKind::IsADirectory => Refusal::IsDir,
+        ErrorKind::InvalidFilename => Refusal::BadPath,
+        _ => Refusal::Io,
+    }
+}
+
+fn mtime_ms(meta: &std::fs::Metadata) -> u64 {
+    match meta.modified() {
+        Ok(time) => match time.duration_since(UNIX_EPOCH) {
+            Ok(d) => millis(d.as_secs(), d.subsec_millis()),
+            Err(_) => 0,
+        },
+        Err(_) => 0,
+    }
+}
+
+/// What is at a path. A symbolic link there is reported as `Kind::Other`, not followed.
+/// A path below something that is not a folder does not exist, so it is `NotFound`.
+pub fn stat(path: &str) -> Result<Info, Refusal> {
+    match std::fs::symlink_metadata(path) {
+        Ok(meta) => {
+            let kind = if meta.is_dir() {
+                Kind::Dir
+            } else if meta.is_file() {
+                Kind::File
+            } else {
+                Kind::Other
+            };
+            Ok(Info { kind, size: meta.len(), mtime: mtime_ms(&meta) })
+        }
+        Err(e) => match refusal_of(e.kind()) {
+            Refusal::NotDir => Err(Refusal::NotFound),
+            why => Err(why),
+        },
+    }
+}
+
+/// Whether a folder that `rel` needs is taken by something that is not a folder, so that
+/// nothing can be made at `rel`. Only the parts above the last one are looked at, and a
+/// part that does not exist yet is fine.
+pub fn parent_is_not_folder(root: &str, rel: &str) -> bool {
+    let mut parts: Vec<String> = Vec::new();
+    for part in rel.split('/') {
+        parts.push(String::from(part));
+    }
+    let mut cur = String::from(root);
+    let mut k: usize = 0;
+    while k + 1 < parts.len() {
+        if !cur.as_str().ends_with('/') {
+            cur.push('/');
+        }
+        cur.push_str(parts[k].as_str());
+        k += 1;
+        match std::fs::symlink_metadata(cur.as_str()) {
+            Ok(meta) => {
+                if !meta.is_dir() {
+                    return true;
+                }
+            }
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+/// Whether any part of `rel` under `root` is a symbolic link. A part that does not exist
+/// yet is not a link, and nothing below it can exist.
+pub fn has_link(root: &str, rel: &str) -> bool {
+    if rel.len() == 0 {
+        return false;
+    }
+    let mut cur = String::from(root);
+    for part in rel.split('/') {
+        if !cur.as_str().ends_with('/') {
+            cur.push('/');
+        }
+        cur.push_str(part);
+        match std::fs::symlink_metadata(cur.as_str()) {
+            Ok(meta) => {
+                if meta.is_symlink() {
+                    return true;
+                }
+            }
+            Err(_) => return false,
+        }
+    }
+    false
+}
+
+/// The file that a request's path names, or why it is refused.
+pub fn resolve(root: &str, raw: &str) -> Result<Resolved, Refusal> {
+    let rel = match uc_paths::normalize_path(raw) {
+        Ok(r) => r,
+        Err(_) => return Err(Refusal::BadPath),
+    };
+    if !is_clean_relative(rel.as_str()) {
+        return Err(Refusal::BadPath);
+    }
+    if has_link(root, rel.as_str()) {
+        return Err(Refusal::Outside);
+    }
+    let full = join_root(root, rel.as_str());
+    Ok(Resolved { rel, full })
+}
+
+/// Reads a whole file, or refuses it when it holds more than `cap` bytes. The caller has
+/// checked that the path is a regular file and not a link.
+pub fn read_capped(path: &str, cap: usize) -> Result<Vec<u8>, Refusal> {
+    let mut file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) => return Err(refusal_of(e.kind())),
+    };
+    let mut out: Vec<u8> = Vec::new();
+    let mut buf = [0u8; 16384];
+    loop {
+        let n = match file.read(&mut buf) {
+            Ok(k) => k,
+            Err(e) => match e.kind() {
+                ErrorKind::Interrupted => continue,
+                _ => return Err(Refusal::Io),
+            },
+        };
+        if n == 0 {
+            return Ok(out);
+        }
+        let got = if n > buf.len() { buf.len() } else { n };
+        if got > cap || out.len() > cap - got {
+            return Err(Refusal::TooLarge);
+        }
+        out.extend_from_slice(&buf[..got]);
+    }
+}
+
+/// Makes a new file and fills it. It fails if anything, even a broken link, has the name.
+fn write_new(path: &str, bytes: &[u8]) -> Result<(), Refusal> {
+    let mut file = match File::create_new(path) {
+        Ok(f) => f,
+        Err(e) => return Err(refusal_of(e.kind())),
+    };
+    match file.write_all(bytes) {
+        Ok(_) => Ok(()),
+        Err(_) => Err(Refusal::Io),
+    }
+}
+
+/// Writes a file by way of a temporary file in the same folder, then renames that over
+/// the target, so a reader never sees half a file. `tag` makes the temporary name; it is
+/// different for every write. A file that is replaced keeps its permissions.
+pub fn atomic_write(full: &str, bytes: &[u8], tag: &str) -> Result<(), Refusal> {
+    let mut tmp = String::from(parent_of(full));
+    if !tmp.as_str().ends_with('/') {
+        tmp.push('/');
+    }
+    tmp.push_str(".uc-tmp-");
+    tmp.push_str(tag);
+    match write_new(tmp.as_str(), bytes) {
+        Ok(_) => {}
+        // Something else has that name. It is not this server's file, so it stays.
+        Err(Refusal::Exists) => return Err(Refusal::Io),
+        Err(why) => {
+            let _ = std::fs::remove_file(tmp.as_str());
+            return Err(why);
+        }
+    }
+    if let Ok(old) = std::fs::symlink_metadata(full) {
+        if old.is_file() {
+            let _ = std::fs::set_permissions(tmp.as_str(), old.permissions());
+        }
+    }
+    match std::fs::rename(tmp.as_str(), full) {
+        Ok(_) => Ok(()),
+        Err(e) => {
+            let _ = std::fs::remove_file(tmp.as_str());
+            Err(refusal_of(e.kind()))
+        }
+    }
+}
+
+/// The files and folders directly inside a folder, in no particular order. Symbolic
+/// links and special files are left out, since the server will not open them, and so are
+/// names that are not UTF-8.
+pub fn read_folder(path: &str) -> Result<Vec<Item>, Refusal> {
+    let listing = match std::fs::read_dir(path) {
+        Ok(l) => l,
+        Err(e) => return Err(refusal_of(e.kind())),
+    };
+    let mut out: Vec<Item> = Vec::new();
+    for entry in listing {
+        let entry = match entry {
+            Ok(e) => e,
+            Err(_) => return Err(Refusal::Io),
+        };
+        let name = match entry.file_name().into_string() {
+            Ok(n) => n,
+            Err(_) => continue,
+        };
+        let meta = match entry.metadata() {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if meta.is_dir() {
+            out.push(Item { name, is_dir: true, size: 0, mtime: mtime_ms(&meta) });
+        } else if meta.is_file() {
+            out.push(Item { name, is_dir: false, size: meta.len(), mtime: mtime_ms(&meta) });
+        }
+    }
+    Ok(out)
+}
+
+/// The ignore rules of a walk: the engine's defaults, then each line of the project's
+/// own .gitignore when it has one. The file is the project's, so it is untrusted text: a
+/// line that `pattern_is_safe` refuses is left out.
+fn ignore_rules(root: &str) -> Vec<String> {
+    let mut rules = uc_paths::default_ignores();
+    let path = join_root(root, ".gitignore");
+    let is_file = match stat(path.as_str()) {
+        Ok(info) => match info.kind {
+            Kind::File => true,
+            _ => false,
+        },
+        Err(_) => false,
+    };
+    if !is_file {
+        return rules;
+    }
+    if let Ok(bytes) = read_capped(path.as_str(), MAX_IGNORE_BYTES) {
+        let text = String::from_utf8_lossy(bytes.as_slice()).into_owned();
+        for line in text.as_str().split('\n') {
+            let rule = match line.strip_suffix('\r') {
+                Some(l) => l,
+                None => line,
+            };
+            if pattern_is_safe(rule) {
+                rules.push(String::from(rule));
+            }
+        }
+    }
+    rules
+}
+
+/// Every file of the project outside the ignore rules. It stops at `max_files`, or when
+/// it has taken too long, and sets `truncated`. Folders are visited in the order of their
+/// names, so what a truncated walk holds does not depend on the file system.
+pub fn walk(root: &str, max_files: usize) -> Walk {
+    let started = Instant::now();
+    let rules = ignore_rules(root);
+    let matcher = uc_paths::IgnoreMatcher::new(rules.as_slice());
+    let mut files: Vec<Item> = Vec::new();
+    let mut truncated = false;
+    let mut folders: usize = 0;
+    let mut pending: Vec<String> = Vec::new();
+    pending.push(String::new());
+    while let Some(dir) = pending.pop() {
+        folders += 1;
+        if folders > MAX_FOLDERS || started.elapsed().as_secs() >= WALK_SECONDS {
+            truncated = true;
+            break;
+        }
+        let full = join_root(root, dir.as_str());
+        let entries = match read_folder(full.as_str()) {
+            Ok(e) => e,
+            // A folder that cannot be read is skipped.
+            Err(_) => continue,
+        };
+        let order = sorted_order(&entries);
+        let mut inner: Vec<String> = Vec::new();
+        let mut k: usize = 0;
+        while k < order.len() {
+            let entry = &entries[order[k]];
+            k += 1;
+            let mut rel = String::with_capacity(dir.len() + entry.name.len() + 1);
+            if dir.len() > 0 {
+                rel.push_str(dir.as_str());
+                rel.push('/');
+            }
+            rel.push_str(entry.name.as_str());
+            // One folder can hold very many files, so the clock is read for each of them.
+            if started.elapsed().as_secs() >= WALK_SECONDS {
+                truncated = true;
+                break;
+            }
+            if rel.len() > MAX_PATH_BYTES || matcher.ignores(rel.as_str(), entry.is_dir) {
+                continue;
+            }
+            if entry.is_dir {
+                inner.push(rel);
+            } else {
+                if files.len() >= max_files {
+                    truncated = true;
+                    break;
+                }
+                files.push(Item { name: rel, is_dir: false, size: entry.size, mtime: entry.mtime });
+            }
+        }
+        if truncated {
+            break;
+        }
+        // The last folder pushed is the next one visited, so push them from the end.
+        while let Some(next) = inner.pop() {
+            pending.push(next);
+        }
+    }
+    let order = sorted_order(&files);
+    Walk { files, order, truncated }
+}

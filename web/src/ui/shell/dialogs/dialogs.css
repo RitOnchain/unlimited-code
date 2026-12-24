@@ -1,0 +1,202 @@
+/* Forms inside the shell's dialogs. */
+.shell-form {
+  display: grid;
+  gap: var(--s-3);
+}
+.shell-field {
+  display: grid;
+  gap: 6px;
+}
+.shell-label {
+  padding: 0;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+}
+.shell-hint {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.shell-hint.bad {
+  color: var(--shell-err);
+}
+.shell-form .input::placeholder {
+  color: var(--text-2);
+  opacity: 0.8;
+}
+.shell-confirm {
+  display: grid;
+  gap: var(--s-2);
+}
+.shell-confirm p {
+  margin: 0;
+  color: var(--text-2);
+}
+.shell-confirm p:empty {
+  display: none;
+}
+.shell-confirm strong {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.dlg-foot .btn .shell-spin {
+  width: 12px;
+  height: 12px;
+}
+
+/* template choice: four cards that act as radio buttons */
+.shell-templates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.shell-templates legend {
+  margin-bottom: 6px;
+}
+.shell-template {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  padding: var(--s-3);
+  border-radius: var(--r-m);
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.shell-template:hover {
+  border-color: var(--line-2);
+}
+.shell-template.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.shell-template:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.shell-template > svg:first-of-type {
+  flex: none;
+  margin-top: 1px;
+  color: var(--text-2);
+}
+.shell-template.is-on > svg:first-of-type {
+  color: var(--accent);
+}
+.shell-template-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.shell-template-text span {
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.shell-template-check {
+  flex: none;
+  color: var(--accent);
+  visibility: hidden;
+}
+.shell-template.is-on .shell-template-check {
+  visibility: visible;
+}
+
+/* GitHub import */
+.shell-examples {
+  display: grid;
+  gap: 6px;
+}
+.shell-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.shell-chip {
+  min-height: 32px;
+  padding: 0 var(--s-3);
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  font: 12px/1 var(--font-mono);
+  transition: border-color 0.15s, background 0.15s;
+}
+.shell-chip:hover {
+  background: var(--bg-3);
+  border-color: var(--line-2);
+}
+.shell-progress {
+  display: grid;
+  gap: var(--s-2);
+  color: var(--text-2);
+  font-size: 13px;
+}
+.shell-progress-bar {
+  position: relative;
+  height: 4px;
+  border-radius: 99px;
+  background: var(--bg-3);
+  overflow: hidden;
+}
+.shell-progress-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 60% 0 0;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: shell-slide 1.1s ease-in-out infinite alternate;
+}
+@keyframes shell-slide {
+  to {
+    transform: translateX(150%);
+  }
+}
+.shell-more {
+  border-top: 1px solid var(--line);
+  padding-top: var(--s-3);
+}
+.shell-more summary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.shell-more summary:hover {
+  color: var(--text);
+}
+.shell-more[open] summary {
+  margin-bottom: var(--s-2);
+}
+.shell-more .shell-hint {
+  margin-top: var(--s-2);
+}
+
+@media (max-width: 480px) {
+  .shell-templates {
+    grid-template-columns: 1fr;
+  }
+}
+@media (pointer: coarse) {
+  .shell-chip,
+  .shell-more summary {
+    min-height: var(--tap);
+  }
+  .shell-chip {
+    font-size: 13px;
+  }
+  .shell-template {
+    min-height: 60px;
+    align-items: center;
+  }
+}

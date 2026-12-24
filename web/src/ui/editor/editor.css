@@ -1,0 +1,347 @@
+/*
+ * The editor area. The syntax colours live here as variables, one set for dark and one for light; cmTheme.ts
+ * points CodeMirror at them. Each was checked for a contrast of at least 4.5 to 1 on the editor background,
+ * on the active line and on the green and red of a diff.
+ */
+:root,
+:root[data-theme='dark'] {
+  --ed-syn-keyword: #e58e6f;
+  --ed-syn-string: #a5c98a;
+  --ed-syn-number: #e3b556;
+  --ed-syn-comment: #a39b8e;
+  --ed-syn-function: #8dbbe6;
+  --ed-syn-type: #7fcabb;
+  --ed-syn-property: #d9c9a3;
+  --ed-syn-punct: #bdb6a8;
+  --ed-syn-special: #e3a0b8;
+  --ed-syn-meta: #a59d8f;
+  --ed-syn-invalid: #f08c82;
+}
+:root[data-theme='light'] {
+  --ed-syn-keyword: #a8401c;
+  --ed-syn-string: #2f6b2a;
+  --ed-syn-number: #8a5300;
+  --ed-syn-comment: #6b655a;
+  --ed-syn-function: #1d5b96;
+  --ed-syn-type: #0b6b63;
+  --ed-syn-property: #6a4a12;
+  --ed-syn-punct: #5a544a;
+  --ed-syn-special: #9c3a6b;
+  --ed-syn-meta: #665f54;
+  --ed-syn-invalid: #b3261e;
+}
+:root {
+  --ed-gutter: color-mix(in srgb, var(--text-2) 82%, var(--bg));
+  --ed-active-line: color-mix(in srgb, var(--bg-1) 70%, var(--bg));
+  --ed-selection: color-mix(in srgb, var(--accent) 28%, transparent);
+  --ed-match: color-mix(in srgb, var(--warn) 22%, transparent);
+  --ed-match-strong: color-mix(in srgb, var(--warn) 45%, transparent);
+  --ed-match-line: color-mix(in srgb, var(--warn) 55%, transparent);
+  --ed-add-strong: color-mix(in srgb, var(--ok) 30%, transparent);
+  --ed-del-strong: color-mix(in srgb, var(--err) 30%, transparent);
+}
+
+.ed-pane {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+/* ───────── tabs ───────── */
+
+.ed-tabs {
+  flex: none;
+  display: flex;
+  height: 36px;
+  background: var(--bg-1);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.ed-tabs::-webkit-scrollbar {
+  display: none;
+}
+.ed-tab {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 0 4px 0 12px;
+  border-right: 1px solid var(--line);
+  color: var(--text-2);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.ed-tab:hover {
+  color: var(--text);
+}
+.ed-tab[aria-selected='true'] {
+  background: var(--bg);
+  color: var(--text);
+}
+/* the open tab joins the editor under it and carries a thin accent line on top */
+.ed-tab[aria-selected='true']::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: var(--accent);
+}
+.ed-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 1px;
+  background: var(--bg);
+}
+.ed-tab:focus-visible {
+  outline-offset: -2px;
+}
+.ed-tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ed-tab-from {
+  flex: none;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.ed-tab-lock,
+.ed-tab-diff-icon {
+  flex: none;
+  color: var(--text-2);
+}
+.ed-tab.is-diff .ed-tab-diff-icon {
+  color: var(--accent);
+}
+.ed-tab-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.ed-tab-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-s);
+  color: var(--text-2);
+  opacity: 0;
+}
+.ed-tab:hover .ed-tab-x,
+.ed-tab[aria-selected='true'] .ed-tab-x,
+.ed-tab:focus-visible .ed-tab-x {
+  opacity: 1;
+}
+.ed-tab-x:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+
+/* ───────── the body: editor, diff, or a note ───────── */
+
+.ed-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ed-code-wrap {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.ed-code-wrap[hidden] {
+  display: none;
+}
+.ed-code {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.ed-code .cm-editor {
+  height: 100%;
+}
+.ed-none-go {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-2);
+  margin-top: var(--s-2);
+}
+.ed-none-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: var(--s-2) !important;
+  max-width: none !important;
+  font-size: 12px;
+}
+.ed-none-keys kbd:not(:first-child) {
+  margin-left: var(--s-3);
+}
+
+/* ───────── the diff tab ───────── */
+
+.ed-diff {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ed-diff-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 40px;
+  padding: 0 var(--s-2) 0 var(--s-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.ed-diff-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.ed-diff-name strong {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.ed-diff-name span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.ed-diff-stat {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  font: 600 12px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.btn.ed-diff-btn {
+  flex: none;
+  min-height: 28px;
+  padding: 0 10px;
+  gap: 6px;
+  font-size: 12px;
+}
+.ed-diff-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.ed-diff-body > .shell-empty {
+  flex: 1;
+}
+
+/* ───────── keys above the phone keyboard ───────── */
+
+.ed-keys {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  height: 48px;
+  padding: 0 var(--s-2);
+  border-top: 1px solid var(--line);
+  background: var(--bg-1);
+}
+.ed-key {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--tap);
+  height: var(--tap);
+  padding: 0 var(--s-3);
+  border-radius: var(--r-m);
+  font-size: 14px;
+  font-weight: 600;
+}
+.ed-key.icon {
+  padding: 0;
+}
+.ed-key:active:not(:disabled) {
+  background: var(--bg-3);
+}
+.ed-key.ask {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+}
+.ed-keys-space {
+  flex: 1;
+}
+
+@media (pointer: coarse) {
+  .ed-tabs {
+    height: calc(var(--tap) + 1px);
+  }
+  .ed-tab {
+    padding-right: 0;
+    font-size: 14px;
+  }
+  .ed-tab-x {
+    width: 40px;
+    height: var(--tap);
+    opacity: 1;
+  }
+  .ed-diff-head {
+    min-height: 52px;
+    padding-right: var(--s-1);
+  }
+  .btn.ed-diff-btn {
+    min-height: var(--tap);
+    min-width: var(--tap);
+    font-size: 13px;
+  }
+  /* the search bar of the editor: fields big enough not to make iPhone zoom, buttons big enough to tap */
+  .ed-code .cm-panel.cm-search {
+    font-size: 16px !important;
+  }
+  .ed-code .cm-textfield,
+  .ed-code .cm-button {
+    min-height: 40px !important;
+  }
+  .ed-code .cm-panel.cm-search [name='close'] {
+    width: 40px !important;
+    height: 40px !important;
+  }
+}
+@media (max-width: 520px) {
+  /* on a narrow screen the diff buttons keep their icons and drop their words */
+  .ed-diff-btn > span {
+    display: none;
+  }
+  .btn.ed-diff-btn {
+    padding: 0;
+  }
+}

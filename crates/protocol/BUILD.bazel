@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Server-sent events, streamed tool calls, forgiving tool arguments and the text tool
+# protocol. It mirrors web/src/engine/sse.ts, toolcalls.ts and textproto.ts.
+rattle_library(
+    name = "uc_protocol",
+    deps = [
+        "@rattle//library/std",
+        "//crates/json:uc_json",
+        "//crates/types:uc_types",
+    ],
+    visibility = ["//visibility:public"],
+)

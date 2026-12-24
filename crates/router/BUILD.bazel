@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# The classes of a failed request and the never-ending router. It mirrors
+# web/src/engine/classify.ts and router.ts.
+rattle_library(
+    name = "uc_router",
+    deps = [
+        "@rattle//library/std",
+        "//crates/json:uc_json",
+        "//crates/types:uc_types",
+    ],
+    visibility = ["//visibility:public"],
+)

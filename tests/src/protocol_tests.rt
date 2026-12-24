@@ -1,0 +1,886 @@
+//! Tests for uc_protocol: server-sent events, streamed tool calls, forgiving arguments and
+//! the text tool protocol. They are the cases of web/tests/vectors/sse.json, toolcalls.json
+//! and textproto.json and of web/src/engine/smoke.test.ts, written out here, so the Rattle
+//! engine and its TypeScript port are held to the same answers. The comment above a check
+//! is the name of its case in the vectors.
+//!
+//! tests/src/lib.rt takes this file in with `mod protocol_tests;`.
+
+#![dialect(Rust)]
+
+use uc_json::Value;
+use uc_protocol::{
+    RawToolCall, SseEvent, SseParser, TextProtoParser, ToolCallAssembler, parse_args, render_tool_call,
+    render_tool_result, repair_json, split_think, text_proto_instructions,
+};
+use uc_types::{ToolCall, ToolSpec};
+
+const NOT_JSON: &str = "error: The arguments are not valid JSON.";
+const NOT_OBJECT: &str = "error: The arguments must be a JSON object, like {\"path\": \"src/app.js\"}.";
+
+/// Parses JSON that a test wrote itself.
+fn json(text: &str) -> Value {
+    match uc_json::parse(text) {
+        Ok(v) => v,
+        Err(_) => panic!("the JSON of a test should parse"),
+    }
+}
+
+/// Whether a stream that arrives as `chunks` gives exactly these (event, data) pairs.
+/// With `flush` the stream has ended, so what `flush` gives counts too.
+fn sse_is(chunks: &[&str], flush: bool, want: &[(&str, &str)]) -> bool {
+    let mut parser = SseParser::new();
+    let mut got: Vec<SseEvent> = Vec::new();
+    let mut i: usize = 0;
+    while i < chunks.len() {
+        for event in parser.feed(chunks[i]) {
+            got.push(event);
+        }
+        i += 1;
+    }
+    if flush {
+        for event in parser.flush() {
+            got.push(event);
+        }
+    }
+    if got.len() != want.len() {
+        return false;
+    }
+    let mut k: usize = 0;
+    while k < got.len() {
+        if got[k].event.as_str() != want[k].0 || got[k].data.as_str() != want[k].1 {
+            return false;
+        }
+        k += 1;
+    }
+    true
+}
+
+/// Whether the calls are exactly these (id, name, arguments) triples.
+fn calls_are(got: &[RawToolCall], want: &[(&str, &str, &str)]) -> bool {
+    if got.len() != want.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i < got.len() {
+        if got[i].id.as_str() != want[i].0 || got[i].name.as_str() != want[i].1 || got[i].arguments.as_str() != want[i].2 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// Whether the chunks, each the JSON of one `delta.tool_calls`, are put together as `want`.
+fn assembles(chunks: &[&str], want: &[(&str, &str, &str)]) -> bool {
+    let mut assembler = ToolCallAssembler::new();
+    let mut i: usize = 0;
+    while i < chunks.len() {
+        assembler.add(&json(chunks[i]));
+        i += 1;
+    }
+    calls_are(&assembler.finish(), want)
+}
+
+/// The arguments as compact JSON, or "error: " and the sentence that says what is wrong.
+fn args(raw: &str) -> String {
+    match parse_args(raw) {
+        Ok(value) => uc_json::stringify(&value),
+        Err(why) => format!("error: {}", why),
+    }
+}
+
+/// Whether a reply that streams in as `chunks` shows `feeds` (one text per chunk), ends
+/// as the text `text` and holds `calls`.
+fn reply_is(chunks: &[&str], feeds: &[&str], text: &str, calls: &[(&str, &str, &str)]) -> bool {
+    let mut parser = TextProtoParser::new();
+    let mut shown: Vec<String> = Vec::new();
+    let mut i: usize = 0;
+    while i < chunks.len() {
+        shown.push(parser.feed(chunks[i]));
+        i += 1;
+    }
+    let result = parser.finish();
+    if shown.len() != feeds.len() {
+        return false;
+    }
+    let mut k: usize = 0;
+    while k < shown.len() {
+        if shown[k].as_str() != feeds[k] {
+            return false;
+        }
+        k += 1;
+    }
+    result.text.as_str() == text && calls_are(&result.calls, calls)
+}
+
+/// Whether a reply that streams in pieces of `size` bytes shows `shown` in all, ends as
+/// the text `text` and holds `calls`. The reply is ASCII, so every cut is between two
+/// characters.
+fn pieces_are(reply: &str, size: usize, shown: &str, text: &str, calls: &[(&str, &str, &str)]) -> bool {
+    let mut parser = TextProtoParser::new();
+    let mut seen = String::new();
+    let mut at: usize = 0;
+    while at < reply.len() {
+        let end = if reply.len() - at < size { reply.len() } else { at + size };
+        seen.push_str(parser.feed(&reply[at..end]).as_str());
+        at = end;
+    }
+    let result = parser.finish();
+    seen.as_str() == shown && result.text.as_str() == text && calls_are(&result.calls, calls)
+}
+
+/// Whether `text` splits into this reasoning and this rest.
+fn think_is(text: &str, reasoning: &str, rest: &str) -> bool {
+    let split = split_think(text);
+    split.reasoning.as_str() == reasoning && split.text.as_str() == rest
+}
+
+/// A parsed call, with its arguments given as JSON.
+fn call(name: &str, args_json: &str) -> ToolCall {
+    ToolCall { id: String::from("call_1"), name: String::from(name), args: json(args_json) }
+}
+
+/// A tool, with its JSON Schema given as JSON.
+fn tool(name: &str, description: &str, parameters_json: &str) -> ToolSpec {
+    ToolSpec { name: String::from(name), description: String::from(description), parameters: json(parameters_json) }
+}
+
+/// A stream as a provider sends it: one `data:` line for each payload, and an empty line
+/// after it.
+fn stream(payloads: &[&str]) -> String {
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < payloads.len() {
+        out.push_str("data: ");
+        out.push_str(payloads[i]);
+        out.push_str("\n\n");
+        i += 1;
+    }
+    out
+}
+
+/// What a replayed stream held.
+struct Replay {
+    done: bool,
+    calls: Vec<RawToolCall>,
+    reasoning: String,
+}
+
+/// Takes the events of one read: the end marker, tool call pieces and reasoning.
+fn eat(events: Vec<SseEvent>, assembler: &mut ToolCallAssembler, done: &mut bool, reasoning: &mut String) {
+    for event in events {
+        if event.data.as_str() == "[DONE]" {
+            *done = true;
+            continue;
+        }
+        let chunk = json(event.data.as_str());
+        // choices[0].delta, when the chunk has one
+        let delta = match chunk.get("choices") {
+            Some(choices) => match choices.as_arr() {
+                Some(list) => {
+                    if list.len() > 0 {
+                        list[0].get("delta")
+                    } else {
+                        None
+                    }
+                }
+                None => None,
+            },
+            None => None,
+        };
+        if let Some(d) = delta {
+            if let Some(pieces) = d.get("tool_calls") {
+                assembler.add(pieces);
+            }
+            if let Some(thought) = d.get("reasoning") {
+                if let Some(text) = thought.as_str() {
+                    reasoning.push_str(text);
+                }
+            }
+        }
+    }
+}
+
+/// Replays a stream in pieces of `size` bytes, the way the chat client reads one. The
+/// stream is ASCII, so every cut is between two characters.
+fn replay(text: &str, size: usize) -> Replay {
+    let mut parser = SseParser::new();
+    let mut assembler = ToolCallAssembler::new();
+    let mut done = false;
+    let mut reasoning = String::new();
+    let mut at: usize = 0;
+    while at < text.len() {
+        let end = if text.len() - at < size { text.len() } else { at + size };
+        eat(parser.feed(&text[at..end]), &mut assembler, &mut done, &mut reasoning);
+        at = end;
+    }
+    eat(parser.flush(), &mut assembler, &mut done, &mut reasoning);
+    Replay { done, calls: assembler.finish(), reasoning }
+}
+
+// ---------- sse ----------
+
+#[test]
+fn sse_events_and_line_ends() {
+    // one event, LF
+    assert!(sse_is(&["data: hello\n\n"], true, &[("message", "hello")]));
+    // two events
+    assert!(sse_is(&["data: a\n\ndata: b\n\n"], true, &[("message", "a"), ("message", "b")]));
+    // CRLF line ends
+    assert!(sse_is(&["data: a\r\n\r\ndata: b\r\n\r\n"], true, &[("message", "a"), ("message", "b")]));
+    // CR line ends
+    assert!(sse_is(&["data: a\r\rdata: b\r\r"], true, &[("message", "a"), ("message", "b")]));
+    // mixed line ends
+    assert!(sse_is(&["data: a\r\n\ndata: b\n\r\ndata: c\r\r\n"], true, &[("message", "a"), ("message", "b"), ("message", "c")]));
+}
+
+#[test]
+fn sse_line_ends_and_fields_cut_by_chunks() {
+    // a CRLF split between two chunks is one line end
+    assert!(sse_is(&["data: a\r", "\n\r", "\ndata: b\r\n", "\r\n"], true, &[("message", "a"), ("message", "b")]));
+    // a CR at the end of a chunk, then another line
+    assert!(sse_is(&["data: a\r", "data: b\r", "\r"], true, &[("message", "a\nb")]));
+    // a CR, an empty chunk, then the LF
+    assert!(sse_is(&["data: a\r", "", "\ndata: b\n\n"], true, &[("message", "a\nb")]));
+    // chunks cut inside the field name and the value
+    assert!(sse_is(&["da", "ta", ": he", "llo", "\n", "\n"], true, &[("message", "hello")]));
+}
+
+#[test]
+fn sse_empty_lines_and_empty_streams() {
+    // many empty lines between events
+    assert!(sse_is(&["data: a\n\n\n\n\ndata: b\n\n\n"], true, &[("message", "a"), ("message", "b")]));
+    // only empty lines
+    assert!(sse_is(&["\n\n\r\n\r"], true, &[]));
+    // an empty stream
+    assert!(sse_is(&[""], true, &[]));
+    // no chunks at all
+    assert!(sse_is(&[], true, &[]));
+}
+
+#[test]
+fn sse_comments_and_data_lines() {
+    // a comment line is ignored
+    assert!(sse_is(&[": keep-alive\n\ndata: x\n\n"], true, &[("message", "x")]));
+    // a comment between data lines
+    assert!(sse_is(&["data: a\n: note\n:\ndata: b\n\n"], true, &[("message", "a\nb")]));
+    // data lines join with a line feed
+    assert!(sse_is(&["data: line1\ndata: line2\ndata:\ndata: line4\n\n"], true, &[("message", "line1\nline2\n\nline4")]));
+}
+
+#[test]
+fn sse_event_names() {
+    // event sets the name for one event
+    assert!(sse_is(&["event: ping\ndata: 1\n\ndata: 2\n\n"], true, &[("ping", "1"), ("message", "2")]));
+    // an event name with no data is dropped at the empty line
+    assert!(sse_is(&["event: lost\n\ndata: x\n\n"], true, &[("message", "x")]));
+    // the last event line wins
+    assert!(sse_is(&["event: a\nevent: b\ndata: x\n\n"], true, &[("b", "x")]));
+    // an empty event name means message
+    assert!(sse_is(&["event:\ndata: x\n\nevent\ndata: y\n\n"], true, &[("message", "x"), ("message", "y")]));
+}
+
+#[test]
+fn sse_fields_and_values() {
+    // only one space after the colon is dropped
+    assert!(sse_is(&["data:  two\n\ndata:none\n\ndata:\tTab\n\n"], true, &[("message", " two"), ("message", "none"), ("message", "\tTab")]));
+    // trailing spaces are kept
+    assert!(sse_is(&["data: x  \n\n"], true, &[("message", "x  ")]));
+    // a line with no colon is a field with an empty value
+    assert!(sse_is(&["data\n\n"], true, &[("message", "")]));
+    // an empty data line still makes an event
+    assert!(sse_is(&["data:\n\ndata: \n\n"], true, &[("message", ""), ("message", "")]));
+    // other fields are ignored
+    assert!(sse_is(&["id: 7\nretry: 1000\nfoo: bar\ndata: x\n\n"], true, &[("message", "x")]));
+    // colons inside the value are kept
+    assert!(sse_is(&["data: a: b: c\n\ndata: {\"k\":\"v: w\"}\n\n"], true, &[("message", "a: b: c"), ("message", "{\"k\":\"v: w\"}")]));
+    // field names are case-sensitive
+    assert!(sse_is(&["Data: x\n\nDATA: y\n\n"], true, &[]));
+    // a space before the field name makes another field
+    assert!(sse_is(&[" data: x\n\n"], true, &[]));
+}
+
+#[test]
+fn sse_unicode_and_payloads() {
+    // Unicode data
+    assert!(sse_is(&["data: 名前 🚀 é\n\n"], true, &[("message", "名前 🚀 é")]));
+    // the end marker is an ordinary event
+    assert!(sse_is(&["data: [DONE]\n\n"], true, &[("message", "[DONE]")]));
+    // a JSON chunk
+    assert!(sse_is(&["data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n"], true, &[("message", "{\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}")]));
+}
+
+#[test]
+fn sse_flush() {
+    // flush gives an event whose last line had no line end
+    assert!(sse_is(&["data: tail"], true, &[("message", "tail")]));
+    // flush gives an event that had no empty line after it
+    assert!(sse_is(&["data: a\ndata: b\n"], true, &[("message", "a\nb")]));
+    // flush after a complete stream gives nothing more
+    assert!(sse_is(&["data: a\n\n"], true, &[("message", "a")]));
+    // flush with only an event name gives nothing
+    assert!(sse_is(&["event: x\n"], true, &[]));
+    // flush with a half comment gives nothing
+    assert!(sse_is(&[": half a comm"], true, &[]));
+}
+
+#[test]
+fn sse_before_flush() {
+    // before flush: a line with no line end is not an event yet
+    assert!(sse_is(&["data: tail"], false, &[]));
+    // before flush: an event with no empty line after it is not given yet
+    assert!(sse_is(&["data: a\ndata: b\n"], false, &[]));
+    // before flush: complete events are given as they arrive
+    assert!(sse_is(&["data: a\n\ndata: b", "\n\ndata: c\n"], false, &[("message", "a"), ("message", "b")]));
+}
+
+/// smoke.test.ts, "sse + toolcalls on real streams". The two streams have the shape of
+/// web/tests/fixtures/kilo-toolcall.sse and ovh-toolcall.sse, with shorter ids.
+#[test]
+fn sse_and_tool_calls_on_real_streams() {
+    // OpenRouter style: reasoning, then one call in two pieces, usage in the last chunk
+    let kilo = stream(&[
+        "{\"id\":\"01a2\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\"},\"logprobs\":null,\"finish_reason\":null}]}",
+        "{\"id\":\"01a2\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\"The user is\",\"reasoning_details\":[{\"type\":\"reasoning.text\",\"text\":\"The user is\",\"index\":0}]},\"finish_reason\":null}]}",
+        "{\"id\":\"01a2\",\"choices\":[{\"index\":0,\"delta\":{\"reasoning\":\" asking for the project name.\"},\"finish_reason\":null}]}",
+        "{\"id\":\"01a2\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call-6f91\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]},\"finish_reason\":null}]}",
+        "{\"id\":\"01a2\",\"choices\":[{\"index\":0,\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"path\\\": \\\"package.json\\\"}\"}}]},\"finish_reason\":null}]}",
+        "{\"id\":\"01a2\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":107,\"completion_tokens\":40,\"total_tokens\":147,\"cost\":0}}",
+        "[DONE]",
+    ]);
+    // vLLM style: role and name in every delta, the arguments a few characters at a time,
+    // usage in a last chunk with no choices
+    let ovh = stream(&[
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}],\"model\":\"gpt-oss-20b\"}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"reasoning\":\"We need\"}}]}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"reasoning\":\" to read package.json.\"}}]}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"tool-b0a7\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]}}]}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"{\\\"\"}}]}}]}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"path\"}}]}}]}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\":\\\"\"}}]}}]}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"package\"}}]}}]}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\".json\"}}]}}]}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\",\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"}\"}}]}}]}",
+        "{\"id\":\"req_01\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"name\":\"assistant\"},\"finish_reason\":\"tool_calls\"}]}",
+        "{\"id\":\"req_01\",\"choices\":[],\"usage\":{\"prompt_tokens\":133,\"completion_tokens\":56,\"total_tokens\":189}}",
+        "[DONE]",
+    ]);
+    let sizes: [usize; 4] = [1, 7, 64, 100000];
+    let mut s: usize = 0;
+    while s < 4 {
+        let a = replay(kilo.as_str(), sizes[s]);
+        assert!(a.done);
+        assert!(calls_are(&a.calls, &[("call-6f91", "read_file", "{\"path\": \"package.json\"}")]));
+        assert!(args(a.calls[0].arguments.as_str()) == "{\"path\":\"package.json\"}");
+        assert!(a.reasoning == "The user is asking for the project name.");
+        let b = replay(ovh.as_str(), sizes[s]);
+        assert!(b.done);
+        assert!(calls_are(&b.calls, &[("tool-b0a7", "read_file", "{\"path\":\"package.json\"}")]));
+        assert!(args(b.calls[0].arguments.as_str()) == "{\"path\":\"package.json\"}");
+        assert!(b.reasoning.len() > 5);
+        s += 1;
+    }
+}
+
+// ---------- tool calls ----------
+
+#[test]
+fn tool_calls_by_index() {
+    // one call, arguments in pieces
+    assert!(assembles(&["[{\"index\":0,\"id\":\"call_1\",\"type\":\"function\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]", "[{\"index\":0,\"function\":{\"arguments\":\"{\\\"path\\\":\"}}]", "[{\"index\":0,\"function\":{\"arguments\":\" \\\"a.ts\\\"}\"}}]"], &[("call_1", "read_file", "{\"path\": \"a.ts\"}")]));
+    // two parallel calls, pieces interleaved
+    assert!(assembles(&["[{\"index\":0,\"id\":\"A\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]", "[{\"index\":1,\"id\":\"B\",\"function\":{\"name\":\"list_dir\",\"arguments\":\"\"}}]", "[{\"index\":0,\"function\":{\"arguments\":\"{\\\"path\\\":\\\"a\\\"}\"}}]", "[{\"index\":1,\"function\":{\"arguments\":\"{\\\"path\\\"\"}}]", "[{\"index\":0,\"function\":{\"arguments\":\"\"}},{\"index\":1,\"function\":{\"arguments\":\":\\\"b\\\"}\"}}]"], &[("A", "read_file", "{\"path\":\"a\"}"), ("B", "list_dir", "{\"path\":\"b\"}")]));
+    // two whole calls in one chunk
+    assert!(assembles(&["[{\"index\":0,\"id\":\"a\",\"function\":{\"name\":\"one\",\"arguments\":\"{}\"}},{\"index\":1,\"id\":\"b\",\"function\":{\"name\":\"two\",\"arguments\":\"{\\\"x\\\":1}\"}}]"], &[("a", "one", "{}"), ("b", "two", "{\"x\":1}")]));
+    // calls arrive out of order and come back in index order
+    assert!(assembles(&["[{\"index\":1,\"id\":\"b\",\"function\":{\"name\":\"second\",\"arguments\":\"{}\"}}]", "[{\"index\":0,\"id\":\"a\",\"function\":{\"name\":\"first\",\"arguments\":\"{}\"}}]"], &[("a", "first", "{}"), ("b", "second", "{}")]));
+    // a gap in the indexes is skipped
+    assert!(assembles(&["[{\"index\":0,\"id\":\"a\",\"function\":{\"name\":\"first\",\"arguments\":\"{}\"}}]", "[{\"index\":3,\"id\":\"d\",\"function\":{\"name\":\"fourth\",\"arguments\":\"{}\"}}]"], &[("a", "first", "{}"), ("d", "fourth", "{}")]));
+}
+
+#[test]
+fn tool_calls_with_no_index() {
+    // missing index: pieces of one call
+    assert!(assembles(&["[{\"id\":\"X\",\"function\":{\"name\":\"f\",\"arguments\":\"{\\\"a\\\"\"}}]", "[{\"function\":{\"arguments\":\":1}\"}}]"], &[("X", "f", "{\"a\":1}")]));
+    // missing index: a new id starts a new call
+    assert!(assembles(&["[{\"id\":\"A\",\"function\":{\"name\":\"one\",\"arguments\":\"{\\\"n\\\":1}\"}}]", "[{\"id\":\"B\",\"function\":{\"name\":\"two\",\"arguments\":\"{\\\"n\\\":2}\"}}]", "[{\"id\":\"C\",\"function\":{\"name\":\"three\",\"arguments\":\"{\\\"n\\\":3}\"}}]"], &[("A", "one", "{\"n\":1}"), ("B", "two", "{\"n\":2}"), ("C", "three", "{\"n\":3}")]));
+    // missing index: the same id again is more of the same call
+    assert!(assembles(&["[{\"id\":\"A\",\"function\":{\"name\":\"one\",\"arguments\":\"{\\\"n\\\"\"}}]", "[{\"id\":\"A\",\"function\":{\"arguments\":\":1}\"}}]"], &[("A", "one", "{\"n\":1}")]));
+    // missing index and missing id: two calls in one chunk stay two calls
+    assert!(assembles(&["[{\"function\":{\"name\":\"one\",\"arguments\":\"{}\"}},{\"function\":{\"name\":\"two\",\"arguments\":\"{}\"}}]"], &[("call_0", "one", "{}"), ("call_1", "two", "{}")]));
+    // missing index: later items of a chunk follow the first one
+    assert!(assembles(&["[{\"index\":0,\"id\":\"a\",\"function\":{\"name\":\"one\",\"arguments\":\"{}\"}}]", "[{\"id\":\"b\",\"function\":{\"name\":\"two\",\"arguments\":\"{}\"}},{\"function\":{\"name\":\"three\",\"arguments\":\"{}\"}}]"], &[("a", "one", "{}"), ("b", "two", "{}"), ("call_2", "three", "{}")]));
+    // an index that is not a usable number counts as missing
+    assert!(assembles(&["[{\"index\":\"0\",\"id\":\"s\",\"function\":{\"name\":\"f\",\"arguments\":\"{}\"}}]", "[{\"index\":-1,\"id\":\"t\",\"function\":{\"name\":\"g\",\"arguments\":\"{}\"}}]"], &[("s", "f", "{}"), ("t", "g", "{}")]));
+    // a fractional index is rounded down
+    assert!(assembles(&["[{\"index\":1.7,\"function\":{\"name\":\"f\",\"arguments\":\"{}\"}}]"], &[("call_1", "f", "{}")]));
+}
+
+#[test]
+fn tool_calls_ids_and_names() {
+    // missing id becomes call_<index>
+    assert!(assembles(&["[{\"index\":0,\"function\":{\"name\":\"f\",\"arguments\":\"{}\"}}]", "[{\"index\":2,\"function\":{\"name\":\"g\",\"arguments\":\"{}\"}}]"], &[("call_0", "f", "{}"), ("call_2", "g", "{}")]));
+    // the first non-empty id wins
+    assert!(assembles(&["[{\"index\":0,\"id\":\"\",\"function\":{\"name\":\"f\"}}]", "[{\"index\":0,\"id\":\"first\",\"function\":{\"arguments\":\"{\"}}]", "[{\"index\":0,\"id\":\"second\",\"function\":{\"arguments\":\"}\"}}]"], &[("first", "f", "{}")]));
+    // a call with no name is dropped
+    assert!(assembles(&["[{\"index\":0,\"id\":\"n\",\"function\":{\"arguments\":\"{}\"}},{\"index\":1,\"id\":\"m\",\"function\":{\"name\":\"ok\",\"arguments\":\"{}\"}}]"], &[("m", "ok", "{}")]));
+    // a name repeated in every piece is not doubled
+    assert!(assembles(&["[{\"index\":0,\"id\":\"r\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{\"}}]", "[{\"index\":0,\"function\":{\"name\":\"read_file\",\"arguments\":\"}\"}}]"], &[("r", "read_file", "{}")]));
+    // a name sent in pieces is joined
+    assert!(assembles(&["[{\"index\":0,\"id\":\"p\",\"function\":{\"name\":\"read_\"}}]", "[{\"index\":0,\"function\":{\"name\":\"file\",\"arguments\":\"{}\"}}]"], &[("p", "read_file", "{}")]));
+}
+
+#[test]
+fn tool_calls_arguments() {
+    // arguments sent as an object are written as JSON
+    assert!(assembles(&["[{\"index\":0,\"id\":\"o1\",\"function\":{\"name\":\"write\",\"arguments\":{\"path\":\"a.txt\",\"n\":1,\"deep\":{\"k\":[1,2]},\"s\":\"é🚀\"}}}]"], &[("o1", "write", "{\"path\":\"a.txt\",\"n\":1,\"deep\":{\"k\":[1,2]},\"s\":\"é🚀\"}")]));
+    // an empty arguments object
+    assert!(assembles(&["[{\"index\":0,\"id\":\"o2\",\"function\":{\"name\":\"now\",\"arguments\":{}}}]"], &[("o2", "now", "{}")]));
+    // no arguments at all gives an empty string
+    assert!(assembles(&["[{\"index\":0,\"id\":\"k\",\"function\":{\"name\":\"ping\"}}]"], &[("k", "ping", "")]));
+    // arguments that are null or a number are ignored
+    assert!(assembles(&["[{\"index\":0,\"id\":\"k\",\"function\":{\"name\":\"f\",\"arguments\":null}}]", "[{\"index\":0,\"function\":{\"arguments\":7}}]"], &[("k", "f", "")]));
+}
+
+#[test]
+fn tool_calls_odd_input() {
+    // anything that is not an array is ignored
+    assert!(assembles(&["null", "\"tool_calls\"", "{\"index\":0}", "5", "[{\"index\":0,\"id\":\"z\",\"function\":{\"name\":\"f\",\"arguments\":\"{}\"}}]"], &[("z", "f", "{}")]));
+    // items that are not objects are skipped
+    assert!(assembles(&["[null,3,\"text\",[1],{\"index\":0,\"id\":\"z\",\"function\":{\"name\":\"f\",\"arguments\":\"{}\"}}]"], &[("z", "f", "{}")]));
+    // an item with no function makes no call
+    assert!(assembles(&["[{\"index\":0,\"id\":\"q\"}]"], &[]));
+    // nothing fed gives no calls
+    assert!(assembles(&[], &[]));
+}
+
+// ---------- repairing JSON ----------
+
+#[test]
+fn repair_json_strings() {
+    // empty input stays empty
+    assert!(repair_json("") == "");
+    // valid JSON is not changed
+    assert!(repair_json("{\"a\": [1, 2.5, -3e2, true, false, null], \"b\": {\"c\": \"d\\n\\u00e9\"}}") == "{\"a\": [1, 2.5, -3e2, true, false, null], \"b\": {\"c\": \"d\\n\\u00e9\"}}");
+    // single-quoted strings
+    assert!(repair_json("{'a': 'b'}") == "{\"a\": \"b\"}");
+    // a double quote inside a single-quoted string
+    assert!(repair_json("{'say': 'he said \"hi\"'}") == "{\"say\": \"he said \\\"hi\\\"\"}");
+    // an escaped single quote
+    assert!(repair_json("{'it\\'s': 1}") == "{\"it's\": 1}");
+    // a raw line feed, carriage return and tab inside a string
+    assert!(repair_json("{\"a\":\"x\ny\rz\tw\"}") == "{\"a\":\"x\\ny\\rz\\tw\"}");
+    // another control character inside a string
+    assert!(repair_json("{\"a\":\"x\u{1}y\"}") == "{\"a\":\"x\\u0001y\"}");
+    // text inside a finished string is never changed
+    assert!(repair_json("{\"a\":\"{[,:}]' tru nul 12.\",\"b\":") == "{\"a\":\"{[,:}]' tru nul 12.\",\"b\":null}");
+}
+
+#[test]
+fn repair_json_backslashes() {
+    // valid escapes are kept
+    assert!(repair_json("{\"a\":\"q\\\"b\\\\s\\/n\\b\\f\\n\\r\\t\\u00e9\"}") == "{\"a\":\"q\\\"b\\\\s\\/n\\b\\f\\n\\r\\t\\u00e9\"}");
+    // a backslash that is not an escape is doubled
+    assert!(repair_json("{\"re\":\"\\d+\\s\"}") == "{\"re\":\"\\\\d+\\\\s\"}");
+    // \u without four hex digits is kept as text
+    assert!(repair_json("{\"a\":\"\\uZZZZ!\"}") == "{\"a\":\"\\\\uZZZZ!\"}");
+    // \u cut off by the end is dropped
+    assert!(repair_json("{\"a\":\"x\\u12") == "{\"a\":\"x\"}");
+    // a backslash as the last character is dropped
+    assert!(repair_json("{\"a\":\"x\\") == "{\"a\":\"x\"}");
+    // a string cut off by the end is closed
+    assert!(repair_json("{\"a\":\"hel") == "{\"a\":\"hel\"}");
+    // a top-level string cut off
+    assert!(repair_json("\"abc") == "\"abc\"");
+}
+
+#[test]
+fn repair_json_bare_words() {
+    // bare keys are quoted
+    assert!(repair_json("{path: \"x\", n: 1}") == "{\"path\": \"x\", \"n\": 1}");
+    // a cut-off true
+    assert!(repair_json("{\"a\":tr") == "{\"a\":true}");
+    // a cut-off false, capital letter
+    assert!(repair_json("{\"a\":F") == "{\"a\":false}");
+    // a cut-off null
+    assert!(repair_json("{\"a\":nul") == "{\"a\":null}");
+    // one-letter words in an array
+    assert!(repair_json("[t, f, n]") == "[true, false, null]");
+    // True is true, None is a string
+    assert!(repair_json("{\"a\": True, \"b\": None}") == "{\"a\": true, \"b\": \"None\"}");
+    // any other bare word becomes a string
+    assert!(repair_json("{\"a\": hello}") == "{\"a\": \"hello\"}");
+    // bare words in an array
+    assert!(repair_json("[abc, d-e]") == "[\"abc\", \"d-e\"]");
+}
+
+#[test]
+fn repair_json_numbers() {
+    // a number cut off after the point
+    assert!(repair_json("{\"a\":12.") == "{\"a\":12}");
+    // a number cut off after the exponent letter
+    assert!(repair_json("{\"a\":3e") == "{\"a\":3}");
+    // a number cut off after the exponent sign
+    assert!(repair_json("{\"a\":1.5e+") == "{\"a\":1.5}");
+    // a lone minus is 0
+    assert!(repair_json("{\"a\":-") == "{\"a\":0}");
+    // a number with no valid start is 0
+    assert!(repair_json("[1, 2., .5]") == "[1, 2, 0]");
+}
+
+#[test]
+fn repair_json_commas_and_colons() {
+    // a trailing comma in an object
+    assert!(repair_json("{\"a\":1,}") == "{\"a\":1}");
+    // a trailing comma in an array
+    assert!(repair_json("[1,2,]") == "[1,2]");
+    // a trailing comma at the end of the input
+    assert!(repair_json("{\"a\":1,") == "{\"a\":1}");
+    // a trailing comma and blanks at the end
+    assert!(repair_json("[1, 2,\n") == "[1, 2\n]");
+    // a doubled comma
+    assert!(repair_json("[1,,2]") == "[1,2]");
+    // a leading comma
+    assert!(repair_json("[,1]") == "[1]");
+    // a leading comma in an object
+    assert!(repair_json("{,\"a\":1}") == "{\"a\":1}");
+    // a doubled colon
+    assert!(repair_json("{\"a\"::1}") == "{\"a\":1}");
+}
+
+#[test]
+fn repair_json_closers() {
+    // a closer with nothing open is dropped
+    assert!(repair_json("{\"a\":1}}") == "{\"a\":1}");
+    // a closer before anything is dropped
+    assert!(repair_json("]{\"a\":1}") == "{\"a\":1}");
+    // a wrong closer closes the innermost container
+    assert!(repair_json("{\"a\":[1,2}") == "{\"a\":[1,2]}");
+    // a wrong closer on an object
+    assert!(repair_json("[{\"a\":1]") == "[{\"a\":1}]");
+    // every open container is closed, innermost first
+    assert!(repair_json("{\"a\":{\"b\":[1,{\"c\":\"d") == "{\"a\":{\"b\":[1,{\"c\":\"d\"}]}}");
+    // nested arrays cut off
+    assert!(repair_json("[1,[2,[3") == "[1,[2,[3]]]");
+    // only an opening brace
+    assert!(repair_json("{") == "{}");
+    // only an opening bracket
+    assert!(repair_json("[") == "[]");
+    // blanks are kept
+    assert!(repair_json("{ \"a\" : 1 ,\n \"b\" : 2 ") == "{ \"a\" : 1 ,\n \"b\" : 2 }");
+    // an empty object and array are not changed
+    assert!(repair_json("{\"a\":{},\"b\":[]}") == "{\"a\":{},\"b\":[]}");
+}
+
+#[test]
+fn repair_json_keys_with_no_value() {
+    // a key with no colon gets null
+    assert!(repair_json("{\"a\"}") == "{\"a\":null}");
+    // a key with no colon at the end
+    assert!(repair_json("{\"a\":1,\"b\"") == "{\"a\":1,\"b\":null}");
+    // a key cut off inside its name
+    assert!(repair_json("{\"a\":1,\"conte") == "{\"a\":1,\"conte\":null}");
+    // a key with a colon and no value
+    assert!(repair_json("{\"a\":}") == "{\"a\":null}");
+    // a key with a colon at the end
+    assert!(repair_json("{\"a\":") == "{\"a\":null}");
+}
+
+// ---------- reading arguments ----------
+
+#[test]
+fn parse_args_plain_and_fenced() {
+    // a plain object
+    assert!(args("{\"path\":\"a.ts\"}") == "{\"path\":\"a.ts\"}");
+    // an empty string is an empty object
+    assert!(args("") == "{}");
+    // only blanks is an empty object
+    assert!(args("  \n\t ") == "{}");
+    // blanks around the JSON
+    assert!(args("  {\"a\": 1}\n") == "{\"a\":1}");
+    // nested values
+    assert!(args("{\"a\":{\"b\":[1,2.5,-300,true,null]},\"s\":\"x\"}") == "{\"a\":{\"b\":[1,2.5,-300,true,null]},\"s\":\"x\"}");
+    // Unicode text
+    assert!(args("{\"text\":\"héllo 🚀 値\"}") == "{\"text\":\"héllo 🚀 値\"}");
+    // a Markdown fence with a language
+    assert!(args("```json\n{\"a\": 1}\n```") == "{\"a\":1}");
+    // a Markdown fence without a language
+    assert!(args("```\n{\"a\":1}\n```") == "{\"a\":1}");
+    // a fence that was never closed
+    assert!(args("```json\n{\"a\":1}") == "{\"a\":1}");
+    // JSON inside a JSON string
+    assert!(args("\"{\\\"path\\\":\\\"a\\\"}\"") == "{\"path\":\"a\"}");
+}
+
+#[test]
+fn parse_args_repaired() {
+    // cut off inside a string
+    assert!(args("{\"path\": \"src/app.ts\", \"content\": \"hello") == "{\"path\":\"src/app.ts\",\"content\":\"hello\"}");
+    // cut off after a key
+    assert!(args("{\"path\": \"a\", \"content\"") == "{\"path\":\"a\",\"content\":null}");
+    // a trailing comma
+    assert!(args("{\"a\":1,}") == "{\"a\":1}");
+    // single quotes
+    assert!(args("{'a': 'b'}") == "{\"a\":\"b\"}");
+    // a bare key
+    assert!(args("{path: \"x\"}") == "{\"path\":\"x\"}");
+    // a real line break inside a string
+    assert!(args("{\"a\":\"line1\nline2\"}") == "{\"a\":\"line1\\nline2\"}");
+    // a backslash that is not an escape is kept
+    assert!(args("{\"re\":\"\\d+\"}") == "{\"re\":\"\\\\d+\"}");
+}
+
+#[test]
+fn parse_args_repaired_in_several_ways() {
+    // single quotes, an escaped quote, a bare key and a trailing comma together
+    assert!(args("{'a': 'it\\'s', b: 1,}") == "{\"a\":\"it's\",\"b\":1}");
+    // pattern backslashes are kept, escaped backslashes are read
+    assert!(args("{\"pattern\": \"\\d+\\.\\w\", \"path\": \"a\\\\b\"}") == "{\"pattern\":\"\\\\d+\\\\.\\\\w\",\"path\":\"a\\\\b\"}");
+    // cut off inside a \u escape
+    assert!(args("{\"a\": \"x\\u00") == "{\"a\":\"x\"}");
+    // a real tab and line break inside a string
+    assert!(args("{\"a\": \"tab\there\nline\"}") == "{\"a\":\"tab\\there\\nline\"}");
+}
+
+#[test]
+fn parse_args_refused() {
+    // an array is not an object
+    assert!(args("[1,2]") == NOT_OBJECT);
+    // a number is not an object
+    assert!(args("42") == NOT_OBJECT);
+    // null is not an object
+    assert!(args("null") == NOT_OBJECT);
+    // a plain string is not an object
+    assert!(args("\"just text\"") == NOT_OBJECT);
+    // a string holding an array is not an object
+    assert!(args("\"[1,2]\"") == NOT_OBJECT);
+    // words are not JSON
+    assert!(args("not json at all") == NOT_JSON);
+    // two objects in a row are not JSON
+    assert!(args("{\"a\":1}{\"b\":2}") == NOT_JSON);
+}
+
+/// smoke.test.ts, "repairJson at every cut": arguments cut off after any character are
+/// still read as an object.
+#[test]
+fn repair_json_at_every_cut() {
+    // JSON.stringify of an object with every kind of value; it is ASCII
+    let full = "{\"path\":\"src/a \\\"b\\\".ts\",\"n\":-12500,\"ok\":true,\"none\":null,\"list\":[1,\"two\",{\"k\":[]}],\"text\":\"line1\\nline2 \\\\ end\",\"deep\":{\"a\":{\"b\":\"c\"}}}";
+    assert!(args(full) == full);
+    let mut i: usize = 1;
+    while i <= full.len() {
+        assert!(parse_args(&full[0..i]).is_ok());
+        i += 1;
+    }
+    assert!(args("{'a': 'it\\'s', b: 1,}") == "{\"a\":\"it's\",\"b\":1}");
+    assert!(args("{\"pattern\": \"\\d+\\.\\w\", \"path\": \"a\\\\b\"}") == "{\"pattern\":\"\\\\d+\\\\.\\\\w\",\"path\":\"a\\\\b\"}");
+    assert!(args("{\"a\": \"x\\u00") == "{\"a\":\"x\"}");
+    assert!(args("{\"a\": \"tab\there\nline\"}") == "{\"a\":\"tab\\there\\nline\"}");
+    assert!(args("```json\n{\"a\":1}\n```") == "{\"a\":1}");
+    assert!(args("\"{\\\"a\\\":1}\"") == "{\"a\":1}");
+    assert!(parse_args("[1,2]").is_err());
+}
+
+// ---------- text protocol ----------
+
+#[test]
+fn text_proto_text_and_one_call() {
+    // plain text
+    assert!(reply_is(&["Hello there."], &["Hello there."], "Hello there.", &[]));
+    // nothing at all
+    assert!(reply_is(&[""], &[""], "", &[]));
+    // text, a call, text
+    assert!(reply_is(&["I will read it.\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"src/app.ts\"}}\n</tool_call>\nDone."], &["I will read it.\n\nDone."], "I will read it.\n\nDone.", &[("call_t0", "read_file", "{\"path\":\"src/app.ts\"}")]));
+    // other angle brackets are plain text
+    assert!(reply_is(&["1 < 2 and <b>bold</b> and <function> too"], &["1 < 2 and <b>bold</b> and <function> too"], "1 < 2 and <b>bold</b> and <function> too", &[]));
+    // Unicode around a block
+    assert!(reply_is(&["読みます。<tool_call>{\"name\":\"read\",\"arguments\":{\"path\":\"日本語.txt\"}}</tool_call>完了 🚀"], &["読みます。完了 🚀"], "読みます。完了 🚀", &[("call_t0", "read", "{\"path\":\"日本語.txt\"}")]));
+    // two calls with text before, between and after
+    assert!(reply_is(&["A<tool_call>{\"name\":\"one\",\"arguments\":{}}</tool_call>B<tool_call>{\"name\":\"two\",\"arguments\":{\"k\":1}}</tool_call>C"], &["ABC"], "ABC", &[("call_t0", "one", "{}"), ("call_t1", "two", "{\"k\":1}")]));
+}
+
+#[test]
+fn text_proto_tags_cut_by_chunks() {
+    // tags split across chunks
+    assert!(reply_is(&["Hi <tool", "_call>{\"name\":\"a\",\"arguments\":{}}</tool", "_call> bye"], &["Hi ", "", " bye"], "Hi  bye", &[("call_t0", "a", "{}")]));
+    // a lone < at the end of a chunk is held back, then shown
+    assert!(reply_is(&["a <", " b"], &["a ", "< b"], "a < b", &[]));
+    // a held-back tail turns out to be another tag
+    assert!(reply_is(&["a<f", "oo>"], &["a", "<foo>"], "a<foo>", &[]));
+    // a held-back tail at the very end is text
+    assert!(reply_is(&["x <tool_c"], &["x "], "x <tool_c", &[]));
+    // the body arrives in many chunks
+    assert!(reply_is(&["<tool_call>", "{\"name\":", "\"ls\",", "\"arguments\":{\"dir\":", "\"src\"}}", "</tool_call>"], &["", "", "", "", "", ""], "", &[("call_t0", "ls", "{\"dir\":\"src\"}")]));
+}
+
+#[test]
+fn text_proto_names_and_arguments() {
+    // alias: tool and parameters
+    assert!(reply_is(&["<tool_call>{\"tool\":\"grep\",\"parameters\":{\"q\":\"x\"}}</tool_call>"], &[""], "", &[("call_t0", "grep", "{\"q\":\"x\"}")]));
+    // alias: function and args
+    assert!(reply_is(&["<tool_call>{\"function\":\"grep\",\"args\":{\"q\":\"y\"}}</tool_call>"], &[""], "", &[("call_t0", "grep", "{\"q\":\"y\"}")]));
+    // alias: input
+    assert!(reply_is(&["<tool_call>{\"name\":\"grep\",\"input\":{\"q\":\"z\"}}</tool_call>"], &[""], "", &[("call_t0", "grep", "{\"q\":\"z\"}")]));
+    // a function object holding the name and the arguments
+    assert!(reply_is(&["<tool_call>{\"function\":{\"name\":\"grep\",\"arguments\":{\"q\":\"n\"}}}</tool_call>"], &[""], "", &[("call_t0", "grep", "{\"q\":\"n\"}")]));
+    // arguments given as a JSON string are passed on as they are
+    assert!(reply_is(&["<tool_call>{\"name\":\"f\",\"arguments\":\"{\\\"a\\\":1}\"}</tool_call>"], &[""], "", &[("call_t0", "f", "{\"a\":1}")]));
+    // no arguments means an empty object
+    assert!(reply_is(&["<tool_call>{\"name\":\"now\"}</tool_call>"], &[""], "", &[("call_t0", "now", "{}")]));
+    // arguments that are not an object become an empty object
+    assert!(reply_is(&["<tool_call>{\"name\":\"f\",\"arguments\":[1,2]}</tool_call>"], &[""], "", &[("call_t0", "f", "{}")]));
+}
+
+#[test]
+fn text_proto_repaired_and_unclosed_blocks() {
+    // a Markdown fence inside the block
+    assert!(reply_is(&["<tool_call>\n```json\n{\"name\":\"f\",\"arguments\":{\"a\":1}}\n```\n</tool_call>"], &[""], "", &[("call_t0", "f", "{\"a\":1}")]));
+    // slightly wrong JSON in a closed block is repaired
+    assert!(reply_is(&["<tool_call>{\"name\":\"f\",\"arguments\":{\"a\":1,},}</tool_call>"], &[""], "", &[("call_t0", "f", "{\"a\":1}")]));
+    // single quotes and a bare key are repaired
+    assert!(reply_is(&["<tool_call>{name: 'f', arguments: {'a': 1}}</tool_call>"], &[""], "", &[("call_t0", "f", "{\"a\":1}")]));
+    // an unclosed block at the end, JSON cut off
+    assert!(reply_is(&["Go.\n<tool_call>\n{\"name\": \"write_file\", \"arguments\": {\"path\": \"a.txt\", \"content\": \"hel"], &["Go.\n"], "Go.\n", &[("call_t0", "write_file", "{\"path\":\"a.txt\",\"content\":\"hel\"}")]));
+    // an unclosed block at the end, JSON complete
+    assert!(reply_is(&["<tool_call>{\"name\":\"ls\",\"arguments\":{}}"], &[""], "", &[("call_t0", "ls", "{}")]));
+    // an unclosed block with only blanks makes no call
+    assert!(reply_is(&["text <tool_call>  \n"], &["text "], "text ", &[]));
+}
+
+#[test]
+fn text_proto_function_form() {
+    // function form
+    assert!(reply_is(&["Sure. <function=read_file>{\"path\": \"a.ts\"}</function> ok"], &["Sure.  ok"], "Sure.  ok", &[("call_t0", "read_file", "{\"path\": \"a.ts\"}")]));
+    // function form, the name split across chunks
+    assert!(reply_is(&["<function=re", "ad_file>{\"p\":1}</function>"], &["", ""], "", &[("call_t0", "read_file", "{\"p\":1}")]));
+    // function form with an empty body
+    assert!(reply_is(&["<function=now></function>"], &[""], "", &[("call_t0", "now", "{}")]));
+    // function form: blanks around the name are dropped
+    assert!(reply_is(&["<function= read_file >{}</function>"], &[""], "", &[("call_t0", "read_file", "{}")]));
+    // function form with no name
+    assert!(reply_is(&["<function=>{}</function>"], &[""], "", &[("call_t0", "unknown", "{}")]));
+    // both forms in one reply, ids count up
+    assert!(reply_is(&["<tool_call>{\"name\":\"one\",\"arguments\":{}}</tool_call><function=two>{}</function>"], &[""], "", &[("call_t0", "one", "{}"), ("call_t1", "two", "{}")]));
+    // all three shapes in one reply, the last one cut off
+    assert!(reply_is(&["I will read it.\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"a.ts\"}}\n</tool_call>\nthen\n<function=grep>{\"query\": \"x\"}</function> end <tool_call>{\"tool\":\"list_dir\",\"parameters\":{\"path\":\"\""], &["I will read it.\n\nthen\n end "], "I will read it.\n\nthen\n end ", &[("call_t0", "read_file", "{\"path\":\"a.ts\"}"), ("call_t1", "grep", "{\"query\": \"x\"}"), ("call_t2", "list_dir", "{\"path\":\"\"}")]));
+}
+
+#[test]
+fn text_proto_function_form_never_closed() {
+    // function form, never closed: the arguments are passed on as written
+    assert!(reply_is(&["<function=ls>{\"dir\": \"src\""], &[""], "", &[("call_t0", "ls", "{\"dir\": \"src\"")]));
+    // function form: an opening tag whose > never came is shown as text
+    assert!(reply_is(&["ok <function=read"], &["ok "], "ok <function=read", &[]));
+    // function form: never closed and empty is still a call
+    assert!(reply_is(&["<function=now>"], &[""], "", &[("call_t0", "now", "{}")]));
+}
+
+#[test]
+fn text_proto_where_a_block_ends() {
+    // a closing tag inside a JSON string does not end the call
+    assert!(reply_is(&["<tool_call>{\"name\":\"write_file\",\"arguments\":{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}}</tool_call> done"], &[" done"], " done", &[("call_t0", "write_file", "{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}")]));
+    // a closing tag inside a JSON string, in pieces of five
+    assert!(pieces_are("<tool_call>{\"name\":\"write_file\",\"arguments\":{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}}</tool_call> done", 5, " done", " done", &[("call_t0", "write_file", "{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}")]));
+    // a closing tag inside a JSON string, one character at a time
+    assert!(pieces_are("<tool_call>{\"name\":\"write_file\",\"arguments\":{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}}</tool_call> done", 1, " done", " done", &[("call_t0", "write_file", "{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}")]));
+    // a quote that never closes: the first closing tag as written ends the call
+    assert!(reply_is(&["x<tool_call>{\"name\":\"read_file\",\"arguments\":{\"path\":\"a.ts}}</tool_call>after"], &["x"], "xafter", &[("call_t0", "read_file", "{\"path\":\"a.ts}}\"}")]));
+    // function form: a closing tag inside a JSON string
+    assert!(reply_is(&["<function=grep>{\"query\":\"</function>\"}</function>"], &[""], "", &[("call_t0", "grep", "{\"query\":\"</function>\"}")]));
+}
+
+#[test]
+fn text_proto_unreadable_blocks() {
+    // unreadable block: the name is found by its key
+    assert!(reply_is(&["<tool_call>{\"name\": \"edit_file\" \"arguments\": oops</tool_call>"], &[""], "", &[("call_t0", "edit_file", "{\"name\": \"edit_file\" \"arguments\": oops")]));
+    // unreadable block: plain words
+    assert!(reply_is(&["<tool_call>please read the file</tool_call>"], &[""], "", &[("call_t0", "unknown", "please read the file")]));
+    // an object with no name
+    assert!(reply_is(&["<tool_call>{\"path\":\"a.ts\"}</tool_call>"], &[""], "", &[("call_t0", "unknown", "{\"path\":\"a.ts\"}")]));
+    // an empty closed block
+    assert!(reply_is(&["<tool_call></tool_call>"], &[""], "", &[("call_t0", "unknown", "")]));
+    // an opening tag in prose swallows the rest of the reply
+    assert!(reply_is(&["Use <tool_call> tags like this."], &["Use "], "Use ", &[("call_t0", "unknown", "tags like this.")]));
+}
+
+/// smoke.test.ts, "textproto": the same reply in pieces of 1, 3, 11 and 1000 bytes.
+#[test]
+fn text_proto_reply_in_pieces_of_any_size() {
+    let reply = "I will read it.\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"a.ts\"}}\n</tool_call>\nthen\n<function=grep>{\"query\": \"x\"}</function> end <tool_call>{\"tool\":\"list_dir\",\"parameters\":{\"path\":\"\"";
+    let text = "I will read it.\n\nthen\n end ";
+    let calls = [("call_t0", "read_file", "{\"path\":\"a.ts\"}"), ("call_t1", "grep", "{\"query\": \"x\"}"), ("call_t2", "list_dir", "{\"path\":\"\"}")];
+    assert!(pieces_are(reply, 1, text, text, &calls));
+    assert!(pieces_are(reply, 3, text, text, &calls));
+    assert!(pieces_are(reply, 11, text, text, &calls));
+    assert!(pieces_are(reply, 1000, text, text, &calls));
+    assert!(args(calls[2].2) == "{\"path\":\"\"}");
+    assert!(think_is("<think>plan</think>Hello<think>more", "planmore", "Hello"));
+}
+
+#[test]
+fn split_think_blocks() {
+    // no think block
+    assert!(think_is("Hello", "", "Hello"));
+    // one block
+    assert!(think_is("<think>plan</think>Answer", "plan", "Answer"));
+    // the reasoning is trimmed, the text is not
+    assert!(think_is("<think>\nstep 1\nstep 2\n</think>\n\nAnswer", "step 1\nstep 2", "\n\nAnswer"));
+    // an unclosed block at the end
+    assert!(think_is("Before <think>still thinking", "still thinking", "Before "));
+    // two blocks are joined
+    assert!(think_is("a<think>one</think>b<think>two</think>c", "onetwo", "abc"));
+    // a closed block and an open one
+    assert!(think_is("<think>plan</think>Hello<think>more", "planmore", "Hello"));
+    // an empty block
+    assert!(think_is("<think></think>x", "", "x"));
+}
+
+#[test]
+fn split_think_odd_tags() {
+    // only an opening tag at the end
+    assert!(think_is("x<think>", "", "x"));
+    // a closing tag with no opening tag stays in the text
+    assert!(think_is("plan</think>answer", "", "plan</think>answer"));
+    // an opening tag inside a block is part of the reasoning
+    assert!(think_is("<think>a<think>b</think>c", "a<think>b", "c"));
+    // Unicode
+    assert!(think_is("<think>考え中 🤔</think>答え", "考え中 🤔", "答え"));
+    // the tag is lower case only
+    assert!(think_is("<THINK>x</THINK>y", "", "<THINK>x</THINK>y"));
+    // empty text
+    assert!(think_is("", "", ""));
+}
+
+#[test]
+fn text_proto_history_is_written_back() {
+    // render a call
+    assert!(render_tool_call(&call("read_file", "{\"path\":\"src/app.ts\"}")) == "<tool_call>\n{\"name\":\"read_file\",\"arguments\":{\"path\":\"src/app.ts\"}}\n</tool_call>");
+    // render a call with no arguments
+    assert!(render_tool_call(&call("now", "{}")) == "<tool_call>\n{\"name\":\"now\",\"arguments\":{}}\n</tool_call>");
+    // render a call with quotes, line breaks and Unicode
+    assert!(render_tool_call(&call("write_file", "{\"path\":\"a b.txt\",\"content\":\"say \\\"hi\\\"\\n値 🚀\",\"n\":[1,{\"k\":null}]}")) == "<tool_call>\n{\"name\":\"write_file\",\"arguments\":{\"path\":\"a b.txt\",\"content\":\"say \\\"hi\\\"\\n値 🚀\",\"n\":[1,{\"k\":null}]}}\n</tool_call>");
+    // render a result
+    assert!(render_tool_result("read_file", "line1\nline2", false) == "<tool_response name=\"read_file\">\nline1\nline2\n</tool_response>");
+    // render an error
+    assert!(render_tool_result("edit_file", "old_string was not found.", true) == "<tool_response name=\"edit_file\" error=\"true\">\nold_string was not found.\n</tool_response>");
+    // render an empty result
+    assert!(render_tool_result("x", "", false) == "<tool_response name=\"x\">\n\n</tool_response>");
+    // the content is not escaped
+    assert!(render_tool_result("read_file", "<tool_call>{\"name\":\"x\"}</tool_call> </tool_response>", false) == "<tool_response name=\"read_file\">\n<tool_call>{\"name\":\"x\"}</tool_call> </tool_response>\n</tool_response>");
+}
+
+#[test]
+fn text_proto_instructions_list_the_tools() {
+    // instructions with no tools
+    let plain = "# Tools\n\nTo use a tool, write a block like this in your reply, and nothing after it:\n\n<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {\"key\": \"value\"}}\n</tool_call>\n\nRules:\n- The block holds one JSON object with \"name\" and \"arguments\". The JSON must be valid: double quotes, no comments.\n- You may write several blocks in one reply. They run in order.\n- After your blocks, stop. The results arrive in the next message inside <tool_response> tags.\n- Never write a <tool_response> yourself, and never invent a result.\n- When you need no tool, just answer.\n\nThe tools:";
+    assert!(text_proto_instructions(&[]) == plain);
+    // instructions with two tools
+    let tools = vec![
+        tool("read_file", "Reads a file from the project.", "{\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Path from the project root\"}},\"required\":[\"path\"]}"),
+        tool("list_dir", "Lists a folder.", "{\"type\":\"object\",\"properties\":{}}"),
+    ];
+    let mut with_tools = String::from(plain);
+    with_tools.push_str("\n\n## read_file\nReads a file from the project.\nArguments (JSON Schema): {\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Path from the project root\"}},\"required\":[\"path\"]}\n\n## list_dir\nLists a folder.\nArguments (JSON Schema): {\"type\":\"object\",\"properties\":{}}");
+    assert!(text_proto_instructions(&tools) == with_tools);
+}

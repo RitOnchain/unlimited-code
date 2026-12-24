@@ -1,0 +1,45 @@
+/* Fills the box it is given. Layout inside follows the box's own width, not the window's. */
+.chat-panel {
+  container: chat / inline-size;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  background: var(--bg-1);
+  /* clip, not hidden: a hidden box can still be scrolled by focus or scrollIntoView, which would slide the header away */
+  overflow: hidden;
+  overflow: clip;
+  position: relative;
+}
+.chat-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  flex: none;
+  height: var(--topbar-h);
+  padding: 0 var(--s-2) 0 var(--s-4);
+  border-bottom: 1px solid var(--line);
+}
+.chat-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 650;
+}
+.chat-menu .menu-trigger {
+  border-radius: var(--r-s);
+}
+@container chat (max-width: 360px) {
+  .chat-head {
+    padding-left: var(--s-3);
+  }
+  .chat-log-inner {
+    padding-inline: var(--s-3);
+  }
+}

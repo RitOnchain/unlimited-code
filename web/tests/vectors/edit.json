@@ -1,0 +1,1543 @@
+{
+ "module": "edit",
+ "cases": [
+  {
+   "name": "exact: one line in the middle",
+   "fn": "applyEdit",
+   "in": {
+    "text": "function a() {\n    return 1;\n}\n",
+    "old": "return 1;",
+    "new": "return 2;"
+   },
+   "out": {
+    "ok": true,
+    "text": "function a() {\n    return 2;\n}\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "exact: first line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "alpha\nbeta\ngamma\n",
+    "old": "alpha",
+    "new": "ALPHA"
+   },
+   "out": {
+    "ok": true,
+    "text": "ALPHA\nbeta\ngamma\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "exact: last line, file ends with a newline",
+   "fn": "applyEdit",
+   "in": {
+    "text": "alpha\nbeta\ngamma\n",
+    "old": "gamma",
+    "new": "GAMMA"
+   },
+   "out": {
+    "ok": true,
+    "text": "alpha\nbeta\nGAMMA\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 3
+   }
+  },
+  {
+   "name": "exact: last line, no final newline",
+   "fn": "applyEdit",
+   "in": {
+    "text": "alpha\nbeta\ngamma",
+    "old": "gamma",
+    "new": "delta"
+   },
+   "out": {
+    "ok": true,
+    "text": "alpha\nbeta\ndelta",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 3
+   }
+  },
+  {
+   "name": "exact: several lines for several lines",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nb\nc\nd\n",
+    "old": "b\nc",
+    "new": "x\ny\nz"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nx\ny\nz\nd\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "exact: delete a line with its newline",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nb\nc\n",
+    "old": "b\n",
+    "new": ""
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nc\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "exact: insert after a line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nc\n",
+    "old": "a\n",
+    "new": "a\nb\n"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nb\nc\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "exact: the whole file",
+   "fn": "applyEdit",
+   "in": {
+    "text": "x",
+    "old": "x",
+    "new": "y"
+   },
+   "out": {
+    "ok": true,
+    "text": "y",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "exact: old starts with a newline, first line is where the match starts",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nb\n",
+    "old": "\nb",
+    "new": "\nB"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nB\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "exact: join two lines by replacing the newline",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nb",
+    "old": "\n",
+    "new": " "
+   },
+   "out": {
+    "ok": true,
+    "text": "a b",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "exact: part of a line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "const x = 1; const y = 2;\n",
+    "old": "y = 2",
+    "new": "y = 3"
+   },
+   "out": {
+    "ok": true,
+    "text": "const x = 1; const y = 3;\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "exact: replacement text is never a pattern",
+   "fn": "applyEdit",
+   "in": {
+    "text": "price: X\n",
+    "old": "X",
+    "new": "$& $1 $$"
+   },
+   "out": {
+    "ok": true,
+    "text": "price: $& $1 $$\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "exact: old text is never a pattern",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a.b\naxb\n",
+    "old": "a.b",
+    "new": "ok"
+   },
+   "out": {
+    "ok": true,
+    "text": "ok\naxb\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "exact: keeps trailing spaces of other lines",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a  \nb\n",
+    "old": "b",
+    "new": "c"
+   },
+   "out": {
+    "ok": true,
+    "text": "a  \nc\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "exact: old longer than the file",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\n",
+    "old": "a\nb\nc",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces."
+   }
+  },
+  {
+   "name": "exact: old with less indentation is still found inside a deeper line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "class:\n        deep()\n",
+    "old": "    deep()",
+    "new": "pass\n    deep()"
+   },
+   "out": {
+    "ok": true,
+    "text": "class:\n    pass\n    deep()\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "ambiguous: two places",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\na\n",
+    "old": "a",
+    "new": "b"
+   },
+   "out": {
+    "ok": false,
+    "code": "ambiguous",
+    "message": "old_string appears 2 times. Add more surrounding lines so it is unique, or set replace_all to true.",
+    "matches": 2
+   }
+  },
+  {
+   "name": "ambiguous: three places",
+   "fn": "applyEdit",
+   "in": {
+    "text": "x = 1\nx = 1\nx = 1\n",
+    "old": "x = 1",
+    "new": "x = 2"
+   },
+   "out": {
+    "ok": false,
+    "code": "ambiguous",
+    "message": "old_string appears 3 times. Add more surrounding lines so it is unique, or set replace_all to true.",
+    "matches": 3
+   }
+  },
+  {
+   "name": "replace_all: two places",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\na\n",
+    "old": "a",
+    "new": "b",
+    "replaceAll": true
+   },
+   "out": {
+    "ok": true,
+    "text": "b\nb\n",
+    "count": 2,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "replace_all: one place is fine",
+   "fn": "applyEdit",
+   "in": {
+    "text": "one two",
+    "old": "two",
+    "new": "2",
+    "replaceAll": true
+   },
+   "out": {
+    "ok": true,
+    "text": "one 2",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "replace_all: occurrences do not overlap",
+   "fn": "applyEdit",
+   "in": {
+    "text": "abababa",
+    "old": "aba",
+    "new": "X",
+    "replaceAll": true
+   },
+   "out": {
+    "ok": true,
+    "text": "XbX",
+    "count": 2,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "occurrences do not overlap, so \"aa\" is in \"aaa\" once",
+   "fn": "applyEdit",
+   "in": {
+    "text": "aaa",
+    "old": "aa",
+    "new": "b"
+   },
+   "out": {
+    "ok": true,
+    "text": "ba",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "replace_all: new text that holds the old text is not replaced again",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a a",
+    "old": "a",
+    "new": "aa",
+    "replaceAll": true
+   },
+   "out": {
+    "ok": true,
+    "text": "aa aa",
+    "count": 2,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "replace_all: first line is the first place",
+   "fn": "applyEdit",
+   "in": {
+    "text": "x\ny\nz\ny\n",
+    "old": "y",
+    "new": "Y",
+    "replaceAll": true
+   },
+   "out": {
+    "ok": true,
+    "text": "x\nY\nz\nY\n",
+    "count": 2,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "replace_all false is the same as leaving it out",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\na\n",
+    "old": "a",
+    "new": "b",
+    "replaceAll": false
+   },
+   "out": {
+    "ok": false,
+    "code": "ambiguous",
+    "message": "old_string appears 2 times. Add more surrounding lines so it is unique, or set replace_all to true.",
+    "matches": 2
+   }
+  },
+  {
+   "name": "empty_old: the file has text",
+   "fn": "applyEdit",
+   "in": {
+    "text": "abc",
+    "old": "",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "empty_old",
+    "message": "old_string is empty. Give the exact text to replace, or use write_file to replace the whole file."
+   }
+  },
+  {
+   "name": "empty old on an empty file writes the new text",
+   "fn": "applyEdit",
+   "in": {
+    "text": "",
+    "old": "",
+    "new": "hello\n"
+   },
+   "out": {
+    "ok": true,
+    "text": "hello\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "empty old and empty new on an empty file is still ok",
+   "fn": "applyEdit",
+   "in": {
+    "text": "",
+    "old": "",
+    "new": ""
+   },
+   "out": {
+    "ok": true,
+    "text": "",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "empty old on an empty file: CRLF in the new text becomes LF",
+   "fn": "applyEdit",
+   "in": {
+    "text": "",
+    "old": "",
+    "new": "a\r\nb\r\n"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nb\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "no_change: same text",
+   "fn": "applyEdit",
+   "in": {
+    "text": "abc",
+    "old": "b",
+    "new": "b"
+   },
+   "out": {
+    "ok": false,
+    "code": "no_change",
+    "message": "old_string and new_string are the same, so there is nothing to change."
+   }
+  },
+  {
+   "name": "no_change comes before the search",
+   "fn": "applyEdit",
+   "in": {
+    "text": "abc",
+    "old": "zzz",
+    "new": "zzz"
+   },
+   "out": {
+    "ok": false,
+    "code": "no_change",
+    "message": "old_string and new_string are the same, so there is nothing to change."
+   }
+  },
+  {
+   "name": "no_change: old and new differ only in line endings",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\r\nb\r\n",
+    "old": "a\r\nb",
+    "new": "a\nb"
+   },
+   "out": {
+    "ok": false,
+    "code": "no_change",
+    "message": "old_string and new_string are the same, so there is nothing to change."
+   }
+  },
+  {
+   "name": "not_found in an empty file",
+   "fn": "applyEdit",
+   "in": {
+    "text": "",
+    "old": "something",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces."
+   }
+  },
+  {
+   "name": "CRLF file, LF arguments",
+   "fn": "applyEdit",
+   "in": {
+    "text": "x\r\ny\r\nz\r\n",
+    "old": "y",
+    "new": "Y"
+   },
+   "out": {
+    "ok": true,
+    "text": "x\r\nY\r\nz\r\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "CRLF file, old spans lines with LF",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\r\nb\r\nc\r\n",
+    "old": "a\nb",
+    "new": "1\n2\n3"
+   },
+   "out": {
+    "ok": true,
+    "text": "1\r\n2\r\n3\r\nc\r\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "CRLF file, old spans lines with CRLF",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\r\nb\r\nc\r\n",
+    "old": "a\r\nb",
+    "new": "1\r\n2"
+   },
+   "out": {
+    "ok": true,
+    "text": "1\r\n2\r\nc\r\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "LF file, CRLF arguments",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nb\nc\n",
+    "old": "a\r\nb",
+    "new": "x\r\ny"
+   },
+   "out": {
+    "ok": true,
+    "text": "x\ny\nc\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "CRLF file, new text adds lines",
+   "fn": "applyEdit",
+   "in": {
+    "text": "k: 1\r\n",
+    "old": "k: 1",
+    "new": "k: 1\nj: 2"
+   },
+   "out": {
+    "ok": true,
+    "text": "k: 1\r\nj: 2\r\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "CRLF file without a final newline",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\r\nb",
+    "old": "b",
+    "new": "c"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\r\nc",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "mixed endings, mostly CRLF: every line end becomes CRLF",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\r\nb\r\nc\nd",
+    "old": "d",
+    "new": "D"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\r\nb\r\nc\r\nD",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 4
+   }
+  },
+  {
+   "name": "mixed endings, a tie counts as LF",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\r\nb\nc",
+    "old": "c",
+    "new": "C"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nb\nC",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 3
+   }
+  },
+  {
+   "name": "a lone CR is left alone",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\rb\nc\n",
+    "old": "c",
+    "new": "C"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\rb\nC\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "CRLF file, delete a line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\r\nb\r\nc\r\n",
+    "old": "b\n",
+    "new": ""
+   },
+   "out": {
+    "ok": true,
+    "text": "a\r\nc\r\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "CJK text",
+   "fn": "applyEdit",
+   "in": {
+    "text": "名前 = \"太郎\"\n年齢 = 20\n",
+    "old": "太郎",
+    "new": "花子"
+   },
+   "out": {
+    "ok": true,
+    "text": "名前 = \"花子\"\n年齢 = 20\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "emoji",
+   "fn": "applyEdit",
+   "in": {
+    "text": "status: 🚀 ready\n",
+    "old": "🚀",
+    "new": "✅"
+   },
+   "out": {
+    "ok": true,
+    "text": "status: ✅ ready\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "first line counts lines, not bytes",
+   "fn": "applyEdit",
+   "in": {
+    "text": "α\nβ\nγ\n",
+    "old": "γ",
+    "new": "δ"
+   },
+   "out": {
+    "ok": true,
+    "text": "α\nβ\nδ\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 3
+   }
+  },
+  {
+   "name": "combining mark, same form",
+   "fn": "applyEdit",
+   "in": {
+    "text": "café au lait\n",
+    "old": "café",
+    "new": "thé"
+   },
+   "out": {
+    "ok": true,
+    "text": "thé au lait\n",
+    "count": 1,
+    "mode": "exact",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "combining mark: the composed form does not match the decomposed one",
+   "fn": "applyEdit",
+   "in": {
+    "text": "café\n",
+    "old": "café",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces."
+   }
+  },
+  {
+   "name": "emoji joined with ZWJ, trailing spaces in the file",
+   "fn": "applyEdit",
+   "in": {
+    "text": "👨‍👩‍👧 family  \nnext\n",
+    "old": "👨‍👩‍👧 family\nnext",
+    "new": "👨‍👩‍👧 home\nnext"
+   },
+   "out": {
+    "ok": true,
+    "text": "👨‍👩‍👧 home\nnext\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "CJK line with trailing spaces in the file",
+   "fn": "applyEdit",
+   "in": {
+    "text": "名前 = 太郎  \n",
+    "old": "名前 = 太郎\n",
+    "new": "名前 = 花子\n"
+   },
+   "out": {
+    "ok": true,
+    "text": "名前 = 花子\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "an ideographic space is not a blank",
+   "fn": "applyEdit",
+   "in": {
+    "text": "x　\n",
+    "old": "x\n",
+    "new": "y\n"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces."
+   }
+  },
+  {
+   "name": "trailing_ws: old has trailing spaces the file lacks",
+   "fn": "applyEdit",
+   "in": {
+    "text": "function a() {\n    return 1;\n}\n",
+    "old": "function a() {  \n    return 1;",
+    "new": "function a() {\n    return 3;"
+   },
+   "out": {
+    "ok": true,
+    "text": "function a() {\n    return 3;\n}\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "trailing_ws: file has a trailing tab",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\t\nb\n",
+    "old": "a\nb",
+    "new": "A\nB"
+   },
+   "out": {
+    "ok": true,
+    "text": "A\nB\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "trailing_ws: a final newline in old and new is dropped from both",
+   "fn": "applyEdit",
+   "in": {
+    "text": "x  \ny\n",
+    "old": "x\n",
+    "new": "X\n"
+   },
+   "out": {
+    "ok": true,
+    "text": "X\ny\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "trailing_ws: final newline dropped from old, new has none",
+   "fn": "applyEdit",
+   "in": {
+    "text": "x  \ny\n",
+    "old": "x\n",
+    "new": "X"
+   },
+   "out": {
+    "ok": true,
+    "text": "X\ny\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "trailing_ws: deleting a line leaves no empty line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nfoo  \nb\n",
+    "old": "foo\n",
+    "new": ""
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nb\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "trailing_ws: old without a final newline, empty new leaves an empty line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nfoo  \nb\n",
+    "old": "foo \t",
+    "new": ""
+   },
+   "out": {
+    "ok": true,
+    "text": "a\n\nb\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "trailing_ws: a leading newline in old and new is dropped from both",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nfoo  \nb\n",
+    "old": "\nfoo\nb",
+    "new": "\nFOO\nB"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nFOO\nB\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "trailing_ws: leading newline dropped from old only",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nfoo  \nb\n",
+    "old": "\nfoo\nb",
+    "new": "X"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nX\n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "trailing_ws: ambiguous",
+   "fn": "applyEdit",
+   "in": {
+    "text": "foo \nbar\nfoo  \nbar\n",
+    "old": "foo\nbar",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "ambiguous",
+    "message": "old_string appears 2 times. Add more surrounding lines so it is unique, or set replace_all to true.",
+    "matches": 2
+   }
+  },
+  {
+   "name": "trailing_ws: replace_all",
+   "fn": "applyEdit",
+   "in": {
+    "text": "foo \nbar\nfoo  \nbar\n",
+    "old": "foo\nbar",
+    "new": "x",
+    "replaceAll": true
+   },
+   "out": {
+    "ok": true,
+    "text": "x\nx\n",
+    "count": 2,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "trailing_ws: windows do not overlap",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a \na \na \n",
+    "old": "a\na",
+    "new": "b",
+    "replaceAll": true
+   },
+   "out": {
+    "ok": true,
+    "text": "b\na \n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "trailing_ws: last line, no final newline",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nb  ",
+    "old": "b\n",
+    "new": "c\n"
+   },
+   "out": {
+    "ok": true,
+    "text": "a\nc",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "trailing_ws: delete the last line, no final newline",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\nb  ",
+    "old": "b\n",
+    "new": ""
+   },
+   "out": {
+    "ok": true,
+    "text": "a",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "trailing_ws: delete the only line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "foo  \n",
+    "old": "foo\n",
+    "new": ""
+   },
+   "out": {
+    "ok": true,
+    "text": "",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "line modes are skipped when old is only blanks",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\n\n\nb\n",
+    "old": "  \n  ",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces."
+   }
+  },
+  {
+   "name": "indent: old has no indentation, the file has four spaces",
+   "fn": "applyEdit",
+   "in": {
+    "text": "function a() {\n    return 1;\n}\n",
+    "old": "return 1;  \n}",
+    "new": "return 3;\n}"
+   },
+   "out": {
+    "ok": true,
+    "text": "function a() {\n    return 3;\n}\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "indent: spaces in old, tabs in the file, new lines go deeper",
+   "fn": "applyEdit",
+   "in": {
+    "text": "def f(x):\n\tif x:\n\t\treturn 1\n\treturn 0\n",
+    "old": "    if x:\n        return 1",
+    "new": "    if x:\n        y = 2\n        if y:\n            return y\n        return 1"
+   },
+   "out": {
+    "ok": true,
+    "text": "def f(x):\n\tif x:\n\t\ty = 2\n\t\tif y:\n\t\t\treturn y\n\t\treturn 1\n\treturn 0\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "indent: wrapping lines in a block makes them deeper",
+   "fn": "applyEdit",
+   "in": {
+    "text": "function g() {\n  a();\n  b();\n}\n",
+    "old": "    a();\n    b();",
+    "new": "    if (ok) {\n        a();\n        b();\n    }"
+   },
+   "out": {
+    "ok": true,
+    "text": "function g() {\n  if (ok) {\n      a();\n      b();\n  }\n}\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "indent: one tab level in the file, four spaces in old, a deeper new line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "\treturn 1\n",
+    "old": "    return 1",
+    "new": "    if x:\n        return 1"
+   },
+   "out": {
+    "ok": true,
+    "text": "\tif x:\n\t\treturn 1\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "indent: a new line shallower than anything in old",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a:\n\t\tb()\n",
+    "old": "        b()",
+    "new": "    c:\n        b()"
+   },
+   "out": {
+    "ok": true,
+    "text": "a:\n\tc:\n\t\tb()\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "indent: file is deeper than old, two levels",
+   "fn": "applyEdit",
+   "in": {
+    "text": "class A {\n    void f() {\n        x = 1;\n    }\n}\n",
+    "old": "void f() {\n    x = 1;\n}",
+    "new": "void f() {\n    x = 2;\n    y = 3;\n}"
+   },
+   "out": {
+    "ok": true,
+    "text": "class A {\n    void f() {\n        x = 2;\n        y = 3;\n    }\n}\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "indent: file is shallower than old",
+   "fn": "applyEdit",
+   "in": {
+    "text": "if a:\n  b()\n  c()\n",
+    "old": "        b()\n        c()",
+    "new": "        b()\n        d()\n        c()"
+   },
+   "out": {
+    "ok": true,
+    "text": "if a:\n  b()\n  d()\n  c()\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "indent: step found from two depths, spaces to tabs",
+   "fn": "applyEdit",
+   "in": {
+    "text": "\tfor x in y:\n\t\tprint(x)\n",
+    "old": "  for x in y:\n    print(x)",
+    "new": "  for x in y:\n    if x:\n      print(x)"
+   },
+   "out": {
+    "ok": true,
+    "text": "\tfor x in y:\n\t\tif x:\n\t\t\tprint(x)\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "indent: tabs in old, spaces in the file",
+   "fn": "applyEdit",
+   "in": {
+    "text": "    if x:\n        return 1\n",
+    "old": "\tif x:\n\t\treturn 1",
+    "new": "\tif x:\n\t\ty = 1\n\t\treturn y"
+   },
+   "out": {
+    "ok": true,
+    "text": "    if x:\n        y = 1\n        return y\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "indent: one depth, tabs in old become spaces for a deeper line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "    a()\n",
+    "old": "\ta()",
+    "new": "\tif b:\n\t\ta()"
+   },
+   "out": {
+    "ok": true,
+    "text": "    if b:\n        a()\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "indent: blank replacement lines stay empty",
+   "fn": "applyEdit",
+   "in": {
+    "text": "  x\n  y\n",
+    "old": "x\ny",
+    "new": "x\n   \n\ny"
+   },
+   "out": {
+    "ok": true,
+    "text": "  x\n\n\n  y\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "indent: an empty line inside the window",
+   "fn": "applyEdit",
+   "in": {
+    "text": "    a\n\n    b\n",
+    "old": "a\n\nb",
+    "new": "a\n\nc"
+   },
+   "out": {
+    "ok": true,
+    "text": "    a\n\n    c\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "indent: ambiguous",
+   "fn": "applyEdit",
+   "in": {
+    "text": "\tgo()\n\tend\nz\n  go()\n  end\n",
+    "old": "go()\nend",
+    "new": "stop()\nend"
+   },
+   "out": {
+    "ok": false,
+    "code": "ambiguous",
+    "message": "old_string appears 2 times. Add more surrounding lines so it is unique, or set replace_all to true.",
+    "matches": 2
+   }
+  },
+  {
+   "name": "indent: replace_all gives each place its own indentation",
+   "fn": "applyEdit",
+   "in": {
+    "text": "\tgo()\n\tend\nz\n  go()\n  end\n",
+    "old": "go()\nend",
+    "new": "stop()\nend",
+    "replaceAll": true
+   },
+   "out": {
+    "ok": true,
+    "text": "\tstop()\n\tend\nz\n  stop()\n  end\n",
+    "count": 2,
+    "mode": "indent",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "indent: shallower new line, the file cannot lose that much",
+   "fn": "applyEdit",
+   "in": {
+    "text": "x:\n  b()\n",
+    "old": "        b()",
+    "new": "    c:\n        b()"
+   },
+   "out": {
+    "ok": true,
+    "text": "x:\n  c:\n  b()\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "indent: shallower new line loses the same amount in the file",
+   "fn": "applyEdit",
+   "in": {
+    "text": "class:\n        deep()\n",
+    "old": "    deep() ",
+    "new": "pass\n    deep()"
+   },
+   "out": {
+    "ok": true,
+    "text": "class:\n    pass\n        deep()\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "indent: CRLF file",
+   "fn": "applyEdit",
+   "in": {
+    "text": "if x:\r\n    y = 1\r\n",
+    "old": "if x:\n  y = 1",
+    "new": "if x:\n  y = 2\n  z = 3"
+   },
+   "out": {
+    "ok": true,
+    "text": "if x:\r\n    y = 2\r\n    z = 3\r\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "indent: delete a line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "    a\n    b\n",
+    "old": "a  \n",
+    "new": ""
+   },
+   "out": {
+    "ok": true,
+    "text": "    b\n",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "indent: last line, no final newline",
+   "fn": "applyEdit",
+   "in": {
+    "text": "x\n\ty",
+    "old": "y \n",
+    "new": "z\n"
+   },
+   "out": {
+    "ok": true,
+    "text": "x\n\tz",
+    "count": 1,
+    "mode": "indent",
+    "firstLine": 2
+   }
+  },
+  {
+   "name": "trailing_ws wins over indent when both could match",
+   "fn": "applyEdit",
+   "in": {
+    "text": "a\n  a  \n",
+    "old": "a \n",
+    "new": "b\n"
+   },
+   "out": {
+    "ok": true,
+    "text": "b\n  a  \n",
+    "count": 1,
+    "mode": "trailing_ws",
+    "firstLine": 1
+   }
+  },
+  {
+   "name": "hint: the closest line",
+   "fn": "applyEdit",
+   "in": {
+    "text": "hello world line\n",
+    "old": "hello wurld",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces.",
+    "hint": {
+     "line": 1,
+     "text": "hello world line"
+    }
+   }
+  },
+  {
+   "name": "hint: the first best line wins",
+   "fn": "applyEdit",
+   "in": {
+    "text": "abcdX\nabcdY\nabcdZ\n",
+    "old": "abcdQ",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces.",
+    "hint": {
+     "line": 1,
+     "text": "abcdX"
+    }
+   }
+  },
+  {
+   "name": "hint: a later line can be closer",
+   "fn": "applyEdit",
+   "in": {
+    "text": "ab\nabcdefg\nabcd\n",
+    "old": "abcdefz",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces.",
+    "hint": {
+     "line": 2,
+     "text": "abcdefg"
+    }
+   }
+  },
+  {
+   "name": "hint: none under four shared characters",
+   "fn": "applyEdit",
+   "in": {
+    "text": "abc\nxyz\n",
+    "old": "abcq",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces."
+   }
+  },
+  {
+   "name": "hint: four shared characters is enough",
+   "fn": "applyEdit",
+   "in": {
+    "text": "abcd\n",
+    "old": "abcdefgh",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces.",
+    "hint": {
+     "line": 1,
+     "text": "abcd"
+    }
+   }
+  },
+  {
+   "name": "hint: lines are compared and shown without their indentation",
+   "fn": "applyEdit",
+   "in": {
+    "text": "    return value;\n",
+    "old": "\treturn valu3;",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces.",
+    "hint": {
+     "line": 1,
+     "text": "return value;"
+    }
+   }
+  },
+  {
+   "name": "hint: uses the first non-empty line of old",
+   "fn": "applyEdit",
+   "in": {
+    "text": "alpha beta\n",
+    "old": "\n\n  alpha gamma\nzzz",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces.",
+    "hint": {
+     "line": 1,
+     "text": "alpha beta"
+    }
+   }
+  },
+  {
+   "name": "hint: text is cut at 200 characters",
+   "fn": "applyEdit",
+   "in": {
+    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n",
+    "old": "aaaab",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces.",
+    "hint": {
+     "line": 1,
+     "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+   }
+  },
+  {
+   "name": "hint: the cut never splits an emoji",
+   "fn": "applyEdit",
+   "in": {
+    "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀tail\n",
+    "old": "aaaaX",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces.",
+    "hint": {
+     "line": 1,
+     "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀"
+    }
+   }
+  },
+  {
+   "name": "hint: CJK lines",
+   "fn": "applyEdit",
+   "in": {
+    "text": "設定を読み込む\n設定を保存する\n",
+    "old": "設定を保存した",
+    "new": "x"
+   },
+   "out": {
+    "ok": false,
+    "code": "not_found",
+    "message": "old_string was not found in the file. Read the file again and copy the exact text, including spaces.",
+    "hint": {
+     "line": 2,
+     "text": "設定を保存する"
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dist-single/
+bazel-*
+/build/
+.DS_Store
+*.log
+.vite/
+/web/tests/e2e/out/
+/web/test-results/

@@ -1,0 +1,3882 @@
+{
+ "module": "paths",
+ "cases": [
+  {
+   "name": "normalize root: \"\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": ""
+   },
+   "out": {
+    "ok": true,
+    "path": ""
+   }
+  },
+  {
+   "name": "normalize root: \".\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "."
+   },
+   "out": {
+    "ok": true,
+    "path": ""
+   }
+  },
+  {
+   "name": "normalize root: \"./\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "./"
+   },
+   "out": {
+    "ok": true,
+    "path": ""
+   }
+  },
+  {
+   "name": "normalize root: \"/\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "/"
+   },
+   "out": {
+    "ok": true,
+    "path": ""
+   }
+  },
+  {
+   "name": "normalize root: \"///\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "///"
+   },
+   "out": {
+    "ok": true,
+    "path": ""
+   }
+  },
+  {
+   "name": "normalize root: \"\\\\\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "\\"
+   },
+   "out": {
+    "ok": true,
+    "path": ""
+   }
+  },
+  {
+   "name": "normalize root: \"./.\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "./."
+   },
+   "out": {
+    "ok": true,
+    "path": ""
+   }
+  },
+  {
+   "name": "normalize plain: \"src/a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src/a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/a.ts"
+   }
+  },
+  {
+   "name": "normalize plain: \"a\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a"
+   },
+   "out": {
+    "ok": true,
+    "path": "a"
+   }
+  },
+  {
+   "name": "normalize plain: \"README.md\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "README.md"
+   },
+   "out": {
+    "ok": true,
+    "path": "README.md"
+   }
+  },
+  {
+   "name": "normalize leading slash means the project root: \"/src/a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "/src/a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/a.ts"
+   }
+  },
+  {
+   "name": "normalize leading slashes: \"//src/a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "//src/a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/a.ts"
+   }
+  },
+  {
+   "name": "normalize leading ./: \"./src/a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "./src/a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/a.ts"
+   }
+  },
+  {
+   "name": "normalize leading ./ twice: \"././src/a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "././src/a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/a.ts"
+   }
+  },
+  {
+   "name": "normalize leading /./: \"/./src/a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "/./src/a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/a.ts"
+   }
+  },
+  {
+   "name": "normalize empty segments: \"src//lib///a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src//lib///a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/lib/a.ts"
+   }
+  },
+  {
+   "name": "normalize trailing slash: \"src/\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src/"
+   },
+   "out": {
+    "ok": true,
+    "path": "src"
+   }
+  },
+  {
+   "name": "normalize dot segment: \"src/./a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src/./a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/a.ts"
+   }
+  },
+  {
+   "name": "normalize trailing dot segment: \"src/.\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src/."
+   },
+   "out": {
+    "ok": true,
+    "path": "src"
+   }
+  },
+  {
+   "name": "normalize .. inside: \"src/../a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src/../a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "a.ts"
+   }
+  },
+  {
+   "name": "normalize .. twice: \"a/b/../../c\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/b/../../c"
+   },
+   "out": {
+    "ok": true,
+    "path": "c"
+   }
+  },
+  {
+   "name": "normalize .. back to the root: \"a/..\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/.."
+   },
+   "out": {
+    "ok": true,
+    "path": ""
+   }
+  },
+  {
+   "name": "normalize .. at the end: \"a/b/..\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/b/.."
+   },
+   "out": {
+    "ok": true,
+    "path": "a"
+   }
+  },
+  {
+   "name": "normalize .. and . mixed: \"a/b/../c/./d/..\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/b/../c/./d/.."
+   },
+   "out": {
+    "ok": true,
+    "path": "a/c"
+   }
+  },
+  {
+   "name": "normalize .. after a leading slash: \"/a/../b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "/a/../b"
+   },
+   "out": {
+    "ok": true,
+    "path": "b"
+   }
+  },
+  {
+   "name": "normalize backslashes: \"src\\\\lib\\\\a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src\\lib\\a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/lib/a.ts"
+   }
+  },
+  {
+   "name": "normalize leading backslash: \"\\\\src\\\\a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "\\src\\a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/a.ts"
+   }
+  },
+  {
+   "name": "normalize .\\: \".\\\\a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": ".\\a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "a.ts"
+   }
+  },
+  {
+   "name": "normalize mixed slashes: \"src\\\\lib/a.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src\\lib/a.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/lib/a.ts"
+   }
+  },
+  {
+   "name": "normalize backslash ..: \"a\\\\b\\\\..\\\\c\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a\\b\\..\\c"
+   },
+   "out": {
+    "ok": true,
+    "path": "a/c"
+   }
+  },
+  {
+   "name": "normalize everything at once: \"/src/../a\\\\b/./c.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "/src/../a\\b/./c.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "a/b/c.ts"
+   }
+  },
+  {
+   "name": "normalize dot file: \".gitignore\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": ".gitignore"
+   },
+   "out": {
+    "ok": true,
+    "path": ".gitignore"
+   }
+  },
+  {
+   "name": "normalize dot folder: \".github/workflows/ci.yml\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": ".github/workflows/ci.yml"
+   },
+   "out": {
+    "ok": true,
+    "path": ".github/workflows/ci.yml"
+   }
+  },
+  {
+   "name": "normalize name starting with two dots: \"..hidden\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "..hidden"
+   },
+   "out": {
+    "ok": true,
+    "path": "..hidden"
+   }
+  },
+  {
+   "name": "normalize three dots is not a name: \"a/.../b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/.../b"
+   },
+   "out": {
+    "ok": false,
+    "error": "a file or folder name cannot be only dots and spaces"
+   }
+  },
+  {
+   "name": "normalize name ending in dots: \"a../b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a../b"
+   },
+   "out": {
+    "ok": true,
+    "path": "a../b"
+   }
+  },
+  {
+   "name": "normalize spaces inside: \"my docs/a b.txt\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "my docs/a b.txt"
+   },
+   "out": {
+    "ok": true,
+    "path": "my docs/a b.txt"
+   }
+  },
+  {
+   "name": "normalize Unicode: \"ソース/ファイル.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "ソース/ファイル.ts"
+   },
+   "out": {
+    "ok": true,
+    "path": "ソース/ファイル.ts"
+   }
+  },
+  {
+   "name": "normalize emoji: \"notes/🚀.md\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "notes/🚀.md"
+   },
+   "out": {
+    "ok": true,
+    "path": "notes/🚀.md"
+   }
+  },
+  {
+   "name": "normalize blanks around the path are part of the names: \"  src/a.ts \"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "  src/a.ts "
+   },
+   "out": {
+    "ok": true,
+    "path": "  src/a.ts "
+   }
+  },
+  {
+   "name": "normalize a name that is one space is refused: \" \"",
+   "fn": "normalizePath",
+   "in": {
+    "path": " "
+   },
+   "out": {
+    "ok": false,
+    "error": "a file or folder name cannot be only dots and spaces"
+   }
+  },
+  {
+   "name": "normalize a space before a drive-like name: \" C:/x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": " C:/x"
+   },
+   "out": {
+    "ok": true,
+    "path": " C:/x"
+   }
+  },
+  {
+   "name": "normalize encoded dots stay literal: \"%2e%2e/secret\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "%2e%2e/secret"
+   },
+   "out": {
+    "ok": true,
+    "path": "%2e%2e/secret"
+   }
+  },
+  {
+   "name": "normalize encoded slash stays literal: \"..%2fsecret\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "..%2fsecret"
+   },
+   "out": {
+    "ok": true,
+    "path": "..%2fsecret"
+   }
+  },
+  {
+   "name": "normalize fully encoded stays literal: \"%2e%2e%2f%2e%2e%2fetc\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "%2e%2e%2f%2e%2e%2fetc"
+   },
+   "out": {
+    "ok": true,
+    "path": "%2e%2e%2f%2e%2e%2fetc"
+   }
+  },
+  {
+   "name": "normalize encoded segment inside: \"a/%2e%2e/b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/%2e%2e/b"
+   },
+   "out": {
+    "ok": true,
+    "path": "a/%2e%2e/b"
+   }
+  },
+  {
+   "name": "normalize encoded NUL stays literal: \"a%00b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a%00b"
+   },
+   "out": {
+    "ok": true,
+    "path": "a%00b"
+   }
+  },
+  {
+   "name": "normalize semicolon trick stays literal: \"..;/x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "..;/x"
+   },
+   "out": {
+    "ok": true,
+    "path": "..;/x"
+   }
+  },
+  {
+   "name": "normalize fullwidth dots are a name: \"．．/x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "．．/x"
+   },
+   "out": {
+    "ok": true,
+    "path": "．．/x"
+   }
+  },
+  {
+   "name": "normalize four dots is not a name: \"....//etc\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "....//etc"
+   },
+   "out": {
+    "ok": false,
+    "error": "a file or folder name cannot be only dots and spaces"
+   }
+  },
+  {
+   "name": "normalize tilde inside: \"a/~/b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/~/b"
+   },
+   "out": {
+    "ok": true,
+    "path": "a/~/b"
+   }
+  },
+  {
+   "name": "normalize tilde after ./ is still a home folder path: \"./~x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "./~x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a home folder path"
+   }
+  },
+  {
+   "name": "normalize tilde at the end: \"backup~\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "backup~"
+   },
+   "out": {
+    "ok": true,
+    "path": "backup~"
+   }
+  },
+  {
+   "name": "normalize one letter is not a drive: \"C\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "C"
+   },
+   "out": {
+    "ok": true,
+    "path": "C"
+   }
+  },
+  {
+   "name": "normalize two letters and a colon: \"ab:cd\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "ab:cd"
+   },
+   "out": {
+    "ok": true,
+    "path": "ab:cd"
+   }
+  },
+  {
+   "name": "normalize a digit and a colon: \"1:x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "1:x"
+   },
+   "out": {
+    "ok": true,
+    "path": "1:x"
+   }
+  },
+  {
+   "name": "normalize a colon later in the name: \"src/a:b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src/a:b"
+   },
+   "out": {
+    "ok": true,
+    "path": "src/a:b"
+   }
+  },
+  {
+   "name": "normalize a drive path after a slash is still a drive path: \"/C:/x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "/C:/x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a drive path"
+   }
+  },
+  {
+   "name": "normalize leaves: \"..\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": ".."
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"../x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "../x"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"../../etc/passwd\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "../../etc/passwd"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"a/../..\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/../.."
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"a/../../b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/../../b"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"foo/../../bar\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "foo/../../bar"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"/..\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "/.."
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"/../etc/passwd\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "/../etc/passwd"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"./..\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "./.."
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"./../x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "./../x"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"/a/b/../../../c\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "/a/b/../../../c"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"..\\\\x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "..\\x"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"a\\\\..\\\\..\\\\b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a\\..\\..\\b"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"..\\\\..\\\\windows\\\\system32\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "..\\..\\windows\\system32"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"\\\\..\\\\x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "\\..\\x"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"a/b/../../..\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/b/../../.."
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize leaves: \"..//x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "..//x"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path leaves the project"
+   }
+  },
+  {
+   "name": "normalize control: \"a\\u0000b\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a\u0000b"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: \"\\u0000\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "\u0000"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: \"a\\nb\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a\nb"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: \"a\\tb\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a\tb"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: \"a\\rb\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a\rb"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: \"a\\u001fb\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a\u001fb"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: \"ab\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "ab"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: \"hello.txt\\u0000.png\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "hello.txt\u0000.png"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control comes before the other checks: \"../a\\u0000\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "../a\u0000"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: a line break at the end: \"a.ts\\n\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a.ts\n"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: a tab at the start: \"\\ta.ts\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "\ta.ts"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize control: CRLF at the end: \"src/a.ts\\r\\n\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "src/a.ts\r\n"
+   },
+   "out": {
+    "ok": false,
+    "error": "the path has a control character in it"
+   }
+  },
+  {
+   "name": "normalize drive: \"C:\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "C:"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a drive path"
+   }
+  },
+  {
+   "name": "normalize drive: \"C:\\\\Users\\\\x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "C:\\Users\\x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a drive path"
+   }
+  },
+  {
+   "name": "normalize drive: \"c:/x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "c:/x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a drive path"
+   }
+  },
+  {
+   "name": "normalize drive: \"z:x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "z:x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a drive path"
+   }
+  },
+  {
+   "name": "normalize drive: \"D:../x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "D:../x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a drive path"
+   }
+  },
+  {
+   "name": "normalize home: \"~\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "~"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a home folder path"
+   }
+  },
+  {
+   "name": "normalize home: \"~/x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "~/x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a home folder path"
+   }
+  },
+  {
+   "name": "normalize home: \"~root/x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "~root/x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a home folder path"
+   }
+  },
+  {
+   "name": "normalize home: \"~/.ssh/id_rsa\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "~/.ssh/id_rsa"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a home folder path"
+   }
+  },
+  {
+   "name": "normalize home: \"~\\\\x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "~\\x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a home folder path"
+   }
+  },
+  {
+   "name": "joinPath(\"\", \"a\")",
+   "fn": "joinPath",
+   "in": {
+    "a": "",
+    "b": "a"
+   },
+   "out": "a"
+  },
+  {
+   "name": "joinPath(\"a\", \"\")",
+   "fn": "joinPath",
+   "in": {
+    "a": "a",
+    "b": ""
+   },
+   "out": "a"
+  },
+  {
+   "name": "joinPath(\"\", \"\")",
+   "fn": "joinPath",
+   "in": {
+    "a": "",
+    "b": ""
+   },
+   "out": ""
+  },
+  {
+   "name": "joinPath(\"src\", \"a.ts\")",
+   "fn": "joinPath",
+   "in": {
+    "a": "src",
+    "b": "a.ts"
+   },
+   "out": "src/a.ts"
+  },
+  {
+   "name": "joinPath(\"a/b\", \"c/d\")",
+   "fn": "joinPath",
+   "in": {
+    "a": "a/b",
+    "b": "c/d"
+   },
+   "out": "a/b/c/d"
+  },
+  {
+   "name": "dirname(\"src/lib/a.ts\")",
+   "fn": "dirname",
+   "in": {
+    "path": "src/lib/a.ts"
+   },
+   "out": "src/lib"
+  },
+  {
+   "name": "dirname(\"a.ts\")",
+   "fn": "dirname",
+   "in": {
+    "path": "a.ts"
+   },
+   "out": ""
+  },
+  {
+   "name": "dirname(\"\")",
+   "fn": "dirname",
+   "in": {
+    "path": ""
+   },
+   "out": ""
+  },
+  {
+   "name": "dirname(\"src\")",
+   "fn": "dirname",
+   "in": {
+    "path": "src"
+   },
+   "out": ""
+  },
+  {
+   "name": "dirname(\"a/b\")",
+   "fn": "dirname",
+   "in": {
+    "path": "a/b"
+   },
+   "out": "a"
+  },
+  {
+   "name": "basename(\"src/lib/a.ts\")",
+   "fn": "basename",
+   "in": {
+    "path": "src/lib/a.ts"
+   },
+   "out": "a.ts"
+  },
+  {
+   "name": "basename(\"a.ts\")",
+   "fn": "basename",
+   "in": {
+    "path": "a.ts"
+   },
+   "out": "a.ts"
+  },
+  {
+   "name": "basename(\"\")",
+   "fn": "basename",
+   "in": {
+    "path": ""
+   },
+   "out": ""
+  },
+  {
+   "name": "basename(\"a/b\")",
+   "fn": "basename",
+   "in": {
+    "path": "a/b"
+   },
+   "out": "b"
+  },
+  {
+   "name": "basename(\"ソース/ファイル.ts\")",
+   "fn": "basename",
+   "in": {
+    "path": "ソース/ファイル.ts"
+   },
+   "out": "ファイル.ts"
+  },
+  {
+   "name": "extname(\"a.ts\")",
+   "fn": "extname",
+   "in": {
+    "path": "a.ts"
+   },
+   "out": ".ts"
+  },
+  {
+   "name": "extname(\"A.TS\")",
+   "fn": "extname",
+   "in": {
+    "path": "A.TS"
+   },
+   "out": ".ts"
+  },
+  {
+   "name": "extname(\"src/x.test.tsx\")",
+   "fn": "extname",
+   "in": {
+    "path": "src/x.test.tsx"
+   },
+   "out": ".tsx"
+  },
+  {
+   "name": "extname(\"Makefile\")",
+   "fn": "extname",
+   "in": {
+    "path": "Makefile"
+   },
+   "out": ""
+  },
+  {
+   "name": "extname(\".gitignore\")",
+   "fn": "extname",
+   "in": {
+    "path": ".gitignore"
+   },
+   "out": ""
+  },
+  {
+   "name": "extname(\"a.tar.gz\")",
+   "fn": "extname",
+   "in": {
+    "path": "a.tar.gz"
+   },
+   "out": ".gz"
+  },
+  {
+   "name": "extname(\"dir.d/file\")",
+   "fn": "extname",
+   "in": {
+    "path": "dir.d/file"
+   },
+   "out": ""
+  },
+  {
+   "name": "extname(\"a.\")",
+   "fn": "extname",
+   "in": {
+    "path": "a."
+   },
+   "out": "."
+  },
+  {
+   "name": "extname(\"src/.env.local\")",
+   "fn": "extname",
+   "in": {
+    "path": "src/.env.local"
+   },
+   "out": ".local"
+  },
+  {
+   "name": "extname(\"IMAGE.JPEG\")",
+   "fn": "extname",
+   "in": {
+    "path": "IMAGE.JPEG"
+   },
+   "out": ".jpeg"
+  },
+  {
+   "name": "extname(\"\")",
+   "fn": "extname",
+   "in": {
+    "path": ""
+   },
+   "out": ""
+  },
+  {
+   "name": "extname(\"a.b/c.D\")",
+   "fn": "extname",
+   "in": {
+    "path": "a.b/c.D"
+   },
+   "out": ".d"
+  },
+  {
+   "name": "glob \"*.ts\" matches \"a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.ts",
+    "path": "a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*.ts\" does not match \"a.tsx\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.ts",
+    "path": "a.tsx"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"*.ts\" does not match \"ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.ts",
+    "path": "ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"*\" matches \"anything\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*",
+    "path": "anything"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*\" matches \"a/b\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*",
+    "path": "a/b"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a*c\" matches \"abc\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a*c",
+    "path": "abc"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a*c\" matches \"ac\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a*c",
+    "path": "ac"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a*c\" does not match \"abd\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a*c",
+    "path": "abd"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"a*b*c\" matches \"aXbYc\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a*b*c",
+    "path": "aXbYc"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a*b*c\" does not match \"acb\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a*b*c",
+    "path": "acb"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"src/*.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/*.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"src/*.ts\" does not match \"src/lib/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/*.ts",
+    "path": "src/lib/a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"src/*\" does not match \"src/a/b\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/*",
+    "path": "src/a/b"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"src/*\" matches \"src/\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/*",
+    "path": "src/"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*/a.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*/a.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*/a.ts\" does not match \"a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*/a.ts",
+    "path": "a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"*/*/a.ts\" matches \"x/y/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*/*/a.ts",
+    "path": "x/y/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*/*/a.ts\" does not match \"x/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*/*/a.ts",
+    "path": "x/a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"**/*.ts\" matches \"a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/*.ts",
+    "path": "a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"**/*.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/*.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"**/*.ts\" matches \"src/lib/deep/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/*.ts",
+    "path": "src/lib/deep/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"**/*.ts\" does not match \"a.js\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/*.ts",
+    "path": "a.js"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"src/**\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/**",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"src/**\" matches \"src/a/b/c\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/**",
+    "path": "src/a/b/c"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"src/**\" does not match \"src\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/**",
+    "path": "src"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"src/**\" does not match \"lib/src/a\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/**",
+    "path": "lib/src/a"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"src/**/*.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/**/*.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"src/**/*.ts\" matches \"src/x/y/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/**/*.ts",
+    "path": "src/x/y/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"src/**/*.ts\" does not match \"lib/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/**/*.ts",
+    "path": "lib/a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"a/**/b\" matches \"a/b\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a/**/b",
+    "path": "a/b"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a/**/b\" matches \"a/x/b\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a/**/b",
+    "path": "a/x/b"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a/**/b\" matches \"a/x/y/b\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a/**/b",
+    "path": "a/x/y/b"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a/**/b\" does not match \"ab\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a/**/b",
+    "path": "ab"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"a/**/b\" does not match \"a/xb\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a/**/b",
+    "path": "a/xb"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"a/**/b\" does not match \"a/b/c\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a/**/b",
+    "path": "a/b/c"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"**\" matches \"a/b/c\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**",
+    "path": "a/b/c"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"**/node_modules/**\" matches \"x/node_modules/y/z.js\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/node_modules/**",
+    "path": "x/node_modules/y/z.js"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"**/node_modules/**\" matches \"node_modules/y\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/node_modules/**",
+    "path": "node_modules/y"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"**/node_modules/**\" does not match \"node_modules\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/node_modules/**",
+    "path": "node_modules"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"**/a\" does not match \"b/xa\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/a",
+    "path": "b/xa"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"**/a\" matches \"x/y/a\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/a",
+    "path": "x/y/a"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a**b\" does not match \"a/x/b\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a**b",
+    "path": "a/x/b"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"x/a**b\" matches \"x/a/y/b\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "x/a**b",
+    "path": "x/a/y/b"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a**b\" matches \"aXYb\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a**b",
+    "path": "aXYb"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"**/*.test.*\" matches \"src/x/y.test.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/*.test.*",
+    "path": "src/x/y.test.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"?.ts\" matches \"a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "?.ts",
+    "path": "a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"?.ts\" does not match \"ab.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "?.ts",
+    "path": "ab.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"?.ts\" does not match \".ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "?.ts",
+    "path": ".ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"???\" matches \"abc\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "???",
+    "path": "abc"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"???\" does not match \"ab\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "???",
+    "path": "ab"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"src/?.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/?.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"src/a?b\" does not match \"src/a/b\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/a?b",
+    "path": "src/a/b"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"a?c\" matches \"x/abc\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a?c",
+    "path": "x/abc"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[abc].ts\" matches \"a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[abc].ts",
+    "path": "a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[abc].ts\" does not match \"d.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[abc].ts",
+    "path": "d.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"[a-c].ts\" matches \"b.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[a-c].ts",
+    "path": "b.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[a-c].ts\" does not match \"d.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[a-c].ts",
+    "path": "d.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"[!a].ts\" matches \"b.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[!a].ts",
+    "path": "b.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[!a].ts\" does not match \"a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[!a].ts",
+    "path": "a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"[^a].ts\" matches \"b.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[^a].ts",
+    "path": "b.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[^a].ts\" does not match \"a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[^a].ts",
+    "path": "a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"file[0-9].txt\" matches \"file7.txt\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "file[0-9].txt",
+    "path": "file7.txt"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"file[0-9].txt\" does not match \"fileA.txt\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "file[0-9].txt",
+    "path": "fileA.txt"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"[a-zA-Z_]*\" matches \"_x\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[a-zA-Z_]*",
+    "path": "_x"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[a-zA-Z_]*\" does not match \"9x\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[a-zA-Z_]*",
+    "path": "9x"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"[\" matches \"[\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[",
+    "path": "["
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a[bc\" matches \"a[bc\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a[bc",
+    "path": "a[bc"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[]]\" matches \"]\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[]]",
+    "path": "]"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[a-]\" matches \"-\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[a-]",
+    "path": "-"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[a-]\" matches \"a\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[a-]",
+    "path": "a"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[a-]\" does not match \"b\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[a-]",
+    "path": "b"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"src[/]a\" does not match \"src/a\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src[/]a",
+    "path": "src/a"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"[!x]\" does not match \"/\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[!x]",
+    "path": "/"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"**/*.{js,ts}\" matches \"a/b.js\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "**/*.{js,ts}",
+    "path": "a/b.js"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a/[!b]?.md\" matches \"a/cd.md\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a/[!b]?.md",
+    "path": "a/cd.md"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a/[!b]?.md\" does not match \"a/bd.md\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a/[!b]?.md",
+    "path": "a/bd.md"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"*.{ts,tsx}\" matches \"a.tsx\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.{ts,tsx}",
+    "path": "a.tsx"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*.{ts,tsx}\" matches \"a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.{ts,tsx}",
+    "path": "a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*.{ts,tsx}\" does not match \"a.js\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.{ts,tsx}",
+    "path": "a.js"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"{src,lib}/*.ts\" matches \"lib/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "{src,lib}/*.ts",
+    "path": "lib/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"{src,lib}/*.ts\" does not match \"test/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "{src,lib}/*.ts",
+    "path": "test/a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"{a,b}{1,2}\" matches \"b2\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "{a,b}{1,2}",
+    "path": "b2"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"{a,b}{1,2}\" does not match \"c1\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "{a,b}{1,2}",
+    "path": "c1"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"a{,x}\" matches \"a\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a{,x}",
+    "path": "a"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a{,x}\" matches \"ax\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a{,x}",
+    "path": "ax"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a{,x}\" does not match \"ay\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a{,x}",
+    "path": "ay"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"{a}\" matches \"a\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "{a}",
+    "path": "a"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"{a\" matches \"{a\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "{a",
+    "path": "{a"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"{src/*.ts,*.md}\" matches \"docs/readme.md\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "{src/*.ts,*.md}",
+    "path": "docs/readme.md"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"{src/*.ts,*.md}\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "{src/*.ts,*.md}",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"{src/*.ts,*.md}\" does not match \"lib/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "{src/*.ts,*.md}",
+    "path": "lib/a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"*.TS\" does not match \"a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.TS",
+    "path": "a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"README*\" does not match \"readme.md\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "README*",
+    "path": "readme.md"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"README*\" matches \"README.md\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "README*",
+    "path": "README.md"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"src/a.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/a.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"a.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "a.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"src/a.ts\" does not match \"src/a.tsx\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/a.ts",
+    "path": "src/a.tsx"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"src/a.ts\" does not match \"x/src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src/a.ts",
+    "path": "x/src/a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"\" matches \"\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "",
+    "path": ""
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"\" does not match \"a\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "",
+    "path": "a"
+   },
+   "out": false
+  },
+  {
+   "name": "glob \"./src/*.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "./src/*.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"/src/*.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "/src/*.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"src\\\\*.ts\" matches \"src/a.ts\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "src\\*.ts",
+    "path": "src/a.ts"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*\" matches \".env\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*",
+    "path": ".env"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \".*\" matches \".gitignore\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": ".*",
+    "path": ".gitignore"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*.env\" matches \".env\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.env",
+    "path": ".env"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*.md\" matches \"ドキュメント/読む.md\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*.md",
+    "path": "ドキュメント/読む.md"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"読?.md\" matches \"読む.md\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "読?.md",
+    "path": "読む.md"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"[あ-ん]*\" matches \"むら\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "[あ-ん]*",
+    "path": "むら"
+   },
+   "out": true
+  },
+  {
+   "name": "glob \"*/読む.md\" matches \"ドキュメント/読む.md\"",
+   "fn": "globMatch",
+   "in": {
+    "pattern": "*/読む.md",
+    "path": "ドキュメント/読む.md"
+   },
+   "out": true
+  },
+  {
+   "name": "ignore *.log: file \"a.log\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log"
+    ],
+    "path": "a.log",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore *.log: file \"logs/a.log\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log"
+    ],
+    "path": "logs/a.log",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore *.log: file \"a.txt\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log"
+    ],
+    "path": "a.txt",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore *.log: file \"a.log.txt\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log"
+    ],
+    "path": "a.log.txt",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore comments and blank lines: file \"x.tmp\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "# comment",
+     "",
+     "   ",
+     "*.tmp"
+    ],
+    "path": "x.tmp",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore comments and blank lines: file \"# comment\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "# comment",
+     "",
+     "   ",
+     "*.tmp"
+    ],
+    "path": "# comment",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore comments and blank lines: file \"comment\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "# comment",
+     "",
+     "   ",
+     "*.tmp"
+    ],
+    "path": "comment",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore negation: file \"keep.log\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log",
+     "!keep.log"
+    ],
+    "path": "keep.log",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore negation: file \"other.log\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log",
+     "!keep.log"
+    ],
+    "path": "other.log",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore negation: file \"dir/keep.log\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log",
+     "!keep.log"
+    ],
+    "path": "dir/keep.log",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore the last matching rule wins: file \"keep.log\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "!keep.log",
+     "*.log"
+    ],
+    "path": "keep.log",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore negate, ignore, negate again: file \"a.log\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log",
+     "!a.log",
+     "a.log",
+     "!a.log"
+    ],
+    "path": "a.log",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore negate, ignore, negate again: file \"b.log\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log",
+     "!a.log",
+     "a.log",
+     "!a.log"
+    ],
+    "path": "b.log",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore trailing slash is for folders only: folder \"build\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "build/"
+    ],
+    "path": "build",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore trailing slash is for folders only: file \"build\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "build/"
+    ],
+    "path": "build",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore trailing slash is for folders only: file \"build/out.js\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "build/"
+    ],
+    "path": "build/out.js",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore trailing slash is for folders only: folder \"src/build\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "build/"
+    ],
+    "path": "src/build",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore trailing slash is for folders only: file \"src/build/x/y.js\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "build/"
+    ],
+    "path": "src/build/x/y.js",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore trailing slash is for folders only: folder \"rebuild\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "build/"
+    ],
+    "path": "rebuild",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "ignore a leading slash anchors to the root: folder \"dist\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "/dist"
+    ],
+    "path": "dist",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a leading slash anchors to the root: file \"dist\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "/dist"
+    ],
+    "path": "dist",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a leading slash anchors to the root: folder \"src/dist\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "/dist"
+    ],
+    "path": "src/dist",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "ignore a leading slash anchors to the root: file \"dist/a.js\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "/dist"
+    ],
+    "path": "dist/a.js",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore an inner slash anchors to the root: folder \"docs/internal\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "docs/internal"
+    ],
+    "path": "docs/internal",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore an inner slash anchors to the root: folder \"x/docs/internal\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "docs/internal"
+    ],
+    "path": "x/docs/internal",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "ignore an inner slash anchors to the root: file \"docs/internal/a.md\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "docs/internal"
+    ],
+    "path": "docs/internal/a.md",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore an inner slash anchors to the root: file \"docs/public/a.md\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "docs/internal"
+    ],
+    "path": "docs/public/a.md",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore no slash matches at any depth: folder \"node_modules\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "node_modules"
+    ],
+    "path": "node_modules",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore no slash matches at any depth: folder \"a/b/node_modules\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "node_modules"
+    ],
+    "path": "a/b/node_modules",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore no slash matches at any depth: file \"a/node_modules/x/y.js\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "node_modules"
+    ],
+    "path": "a/node_modules/x/y.js",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore no slash matches at any depth: file \"node_modules.txt\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "node_modules"
+    ],
+    "path": "node_modules.txt",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore an anchored glob: file \"README.md\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "/*.md"
+    ],
+    "path": "README.md",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore an anchored glob: file \"docs/README.md\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "/*.md"
+    ],
+    "path": "docs/README.md",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore a glob with a folder: file \"src/a.js\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "src/*.js"
+    ],
+    "path": "src/a.js",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a glob with a folder: file \"src/lib/a.js\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "src/*.js"
+    ],
+    "path": "src/lib/a.js",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore a glob with a folder: file \"x/src/a.js\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "src/*.js"
+    ],
+    "path": "x/src/a.js",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore **/name: folder \"temp\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "**/temp"
+    ],
+    "path": "temp",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore **/name: folder \"a/b/temp\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "**/temp"
+    ],
+    "path": "a/b/temp",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore **/name: file \"a/temp/x\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "**/temp"
+    ],
+    "path": "a/temp/x",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore **/name: folder \"temporary\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "**/temp"
+    ],
+    "path": "temporary",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "ignore name/**: file \"logs/a/b.txt\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "logs/**"
+    ],
+    "path": "logs/a/b.txt",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore name/**: folder \"logs/a\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "logs/**"
+    ],
+    "path": "logs/a",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore name/**: folder \"logs\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "logs/**"
+    ],
+    "path": "logs",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "ignore name/**: file \"x/logs/a\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "logs/**"
+    ],
+    "path": "x/logs/a",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore a/**/z: file \"a/z\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "a/**/z"
+    ],
+    "path": "a/z",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a/**/z: file \"a/b/c/z\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "a/**/z"
+    ],
+    "path": "a/b/c/z",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a/**/z: file \"a/b/c/y\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "a/**/z"
+    ],
+    "path": "a/b/c/y",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore a file inside an ignored folder cannot be brought back: file \"build/keep.txt\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "build/",
+     "!build/keep.txt"
+    ],
+    "path": "build/keep.txt",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a file inside an ignored folder cannot be brought back: folder \"build\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "build/",
+     "!build/keep.txt"
+    ],
+    "path": "build",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore folders ignored, one brought back: folder \"src\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*/",
+     "!src/"
+    ],
+    "path": "src",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "ignore folders ignored, one brought back: folder \"lib\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*/",
+     "!src/"
+    ],
+    "path": "lib",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore folders ignored, one brought back: file \"src/a.ts\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*/",
+     "!src/"
+    ],
+    "path": "src/a.ts",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore folders ignored, one brought back: file \"lib/a.ts\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*/",
+     "!src/"
+    ],
+    "path": "lib/a.ts",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore folders ignored, one brought back: file \"a.ts\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*/",
+     "!src/"
+    ],
+    "path": "a.ts",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore trailing blanks in a rule are dropped: file \"a.log\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log   ",
+     "tmp/\t"
+    ],
+    "path": "a.log",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore trailing blanks in a rule are dropped: folder \"tmp\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log   ",
+     "tmp/\t"
+    ],
+    "path": "tmp",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore one text with CRLF line ends: file \"a.log\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log\r\nbuild/\r\n# note\r\n!keep.log\r\n"
+    ],
+    "path": "a.log",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore one text with CRLF line ends: file \"keep.log\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log\r\nbuild/\r\n# note\r\n!keep.log\r\n"
+    ],
+    "path": "keep.log",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore one text with CRLF line ends: folder \"build\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log\r\nbuild/\r\n# note\r\n!keep.log\r\n"
+    ],
+    "path": "build",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "ignore one text with CRLF line ends: file \"note\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.log\r\nbuild/\r\n# note\r\n!keep.log\r\n"
+    ],
+    "path": "note",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore several texts, in order: file \"a.bak\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.bak\n*.tmp\n",
+     "!keep.bak\n"
+    ],
+    "path": "a.bak",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore several texts, in order: file \"keep.bak\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.bak\n*.tmp\n",
+     "!keep.bak\n"
+    ],
+    "path": "keep.bak",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore several texts, in order: file \"a.tmp\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.bak\n*.tmp\n",
+     "!keep.bak\n"
+    ],
+    "path": "a.tmp",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore the root is never ignored: folder \"\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*"
+    ],
+    "path": "",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "ignore the root is never ignored: file \"a\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*"
+    ],
+    "path": "a",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore the root is never ignored: file \"a/b\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*"
+    ],
+    "path": "a/b",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore no rules: file \"a\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [],
+    "path": "a",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore no rules: folder \"node_modules\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [],
+    "path": "node_modules",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "ignore a class and a question mark: file \"m.pyc\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.py[co]",
+     "file?.txt"
+    ],
+    "path": "m.pyc",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a class and a question mark: file \"m.pyo\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.py[co]",
+     "file?.txt"
+    ],
+    "path": "m.pyo",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a class and a question mark: file \"m.py\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.py[co]",
+     "file?.txt"
+    ],
+    "path": "m.py",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore a class and a question mark: file \"file1.txt\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.py[co]",
+     "file?.txt"
+    ],
+    "path": "file1.txt",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a class and a question mark: file \"file10.txt\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "*.py[co]",
+     "file?.txt"
+    ],
+    "path": "file10.txt",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "ignore a rule that is only a slash or only a bang is skipped: file \"a.x\" is ignored",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "/",
+     "!",
+     "*.x"
+    ],
+    "path": "a.x",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "ignore a rule that is only a slash or only a bang is skipped: file \"a\" is kept",
+   "fn": "ignores",
+   "in": {
+    "rules": [
+     "/",
+     "!",
+     "*.x"
+    ],
+    "path": "a",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "default ignores: folder \".git\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".git",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: file \".git/config\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".git/config",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: file \"node_modules/x/index.js\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "node_modules/x/index.js",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \"packages/a/node_modules\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "packages/a/node_modules",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \"dist\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "dist",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: file \"dist\" is kept",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "dist",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "default ignores: file \"src/index.ts\" is kept",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "src/index.ts",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "default ignores: file \".DS_Store\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".DS_Store",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: file \"a/b/.DS_Store\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "a/b/.DS_Store",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \"bazel-bin\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "bazel-bin",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: file \"bazel-out/x/y\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "bazel-out/x/y",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \"bazel\" is kept",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "bazel",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "default ignores: file \"target/debug/app\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "target/debug/app",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: file \"__pycache__/m.pyc\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "__pycache__/m.pyc",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \".venv/lib\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".venv/lib",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \"venv\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "venv",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: file \"coverage/lcov.info\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "coverage/lcov.info",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \".next/static\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".next/static",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \".nuxt\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".nuxt",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \".svelte-kit/output\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".svelte-kit/output",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \".cache\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".cache",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: file \".idea/workspace.xml\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".idea/workspace.xml",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \".gradle\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".gradle",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \"build\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "build",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: file \"build.gradle\" is kept",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "build.gradle",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "default ignores: folder \"out\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "out",
+    "isDir": true
+   },
+   "out": true
+  },
+  {
+   "name": "default ignores: folder \"output\" is kept",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "output",
+    "isDir": true
+   },
+   "out": false
+  },
+  {
+   "name": "default ignores: file \".github/workflows/ci.yml\" is kept",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".github/workflows/ci.yml",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "default ignores: file \".gitignore\" is kept",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": ".gitignore",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "default ignores: file \"src/target.ts\" is kept",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "src/target.ts",
+    "isDir": false
+   },
+   "out": false
+  },
+  {
+   "name": "default ignores: file \"docs/build/index.html\" is ignored",
+   "fn": "ignoresDefault",
+   "in": {
+    "path": "docs/build/index.html",
+    "isDir": false
+   },
+   "out": true
+  },
+  {
+   "name": "the default ignore list",
+   "fn": "defaultIgnores",
+   "in": {},
+   "out": [
+    ".git/",
+    "node_modules/",
+    "dist/",
+    "build/",
+    "out/",
+    "target/",
+    ".next/",
+    ".nuxt/",
+    ".svelte-kit/",
+    ".cache/",
+    ".venv/",
+    "venv/",
+    "__pycache__/",
+    "coverage/",
+    ".idea/",
+    ".gradle/",
+    ".DS_Store",
+    "bazel-*/"
+   ]
+  },
+  {
+   "name": "binary by name: \"a.png\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "a.png"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"A.PNG\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "A.PNG"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"photo.JPeG\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "photo.JPeG"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"icon.ico\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "icon.ico"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"a.svg\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "a.svg"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"a.ts\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "a.ts"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"archive.tar.gz\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "archive.tar.gz"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"x.zip\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "x.zip"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"font.woff2\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "font.woff2"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"doc.pdf\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "doc.pdf"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"app.wasm\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "app.wasm"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"lib.so\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "lib.so"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"movie.mp4\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "movie.mp4"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"song.mp3\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "song.mp3"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"sheet.xlsx\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "sheet.xlsx"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"run.exe\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "run.exe"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"db.sqlite\" is binary",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "db.sqlite"
+   },
+   "out": true
+  },
+  {
+   "name": "binary by name: \"Makefile\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "Makefile"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \".gitignore\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": ".gitignore"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"data.json\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "data.json"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"notes.md\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "notes.md"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"x.min.js\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "x.min.js"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"src/img.png/readme\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "src/img.png/readme"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"package-lock.json\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "package-lock.json"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"style.css\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "style.css"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"page.html\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": "page.html"
+   },
+   "out": false
+  },
+  {
+   "name": "binary by name: \"\" is text",
+   "fn": "isBinaryPath",
+   "in": {
+    "path": ""
+   },
+   "out": false
+  },
+  {
+   "name": "binary by content: no bytes",
+   "fn": "looksBinary",
+   "in": {
+    "length": 0,
+    "fill": 65,
+    "nulAt": []
+   },
+   "out": false
+  },
+  {
+   "name": "binary by content: plain text",
+   "fn": "looksBinary",
+   "in": {
+    "length": 5000,
+    "fill": 65,
+    "nulAt": []
+   },
+   "out": false
+  },
+  {
+   "name": "binary by content: a NUL as the first byte",
+   "fn": "looksBinary",
+   "in": {
+    "length": 1,
+    "fill": 65,
+    "nulAt": [
+     0
+    ]
+   },
+   "out": true
+  },
+  {
+   "name": "binary by content: a NUL in the middle",
+   "fn": "looksBinary",
+   "in": {
+    "length": 100,
+    "fill": 65,
+    "nulAt": [
+     50
+    ]
+   },
+   "out": true
+  },
+  {
+   "name": "binary by content: a NUL as byte 8,000",
+   "fn": "looksBinary",
+   "in": {
+    "length": 10000,
+    "fill": 65,
+    "nulAt": [
+     7999
+    ]
+   },
+   "out": true
+  },
+  {
+   "name": "binary by content: a NUL just after the first 8,000 bytes",
+   "fn": "looksBinary",
+   "in": {
+    "length": 10000,
+    "fill": 65,
+    "nulAt": [
+     8000
+    ]
+   },
+   "out": false
+  },
+  {
+   "name": "binary by content: a NUL far behind",
+   "fn": "looksBinary",
+   "in": {
+    "length": 20000,
+    "fill": 65,
+    "nulAt": [
+     15000
+    ]
+   },
+   "out": false
+  },
+  {
+   "name": "binary by content: high bytes without a NUL",
+   "fn": "looksBinary",
+   "in": {
+    "length": 9000,
+    "fill": 200,
+    "nulAt": []
+   },
+   "out": false
+  },
+  {
+   "name": "two dots and a blank is refused: \".. /x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": ".. /x"
+   },
+   "out": {
+    "ok": false,
+    "error": "a file or folder name cannot be only dots and spaces"
+   }
+  },
+  {
+   "name": "normalizing twice gives the same: \"a/../~x\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a/../~x"
+   },
+   "out": {
+    "ok": false,
+    "error": "use a path inside the project, not a home folder path"
+   }
+  },
+  {
+   "name": "a dotfile is a name: \".env\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": ".env"
+   },
+   "out": {
+    "ok": true,
+    "path": ".env"
+   }
+  },
+  {
+   "name": "dots inside a name are fine: \"a..b/c.d.\"",
+   "fn": "normalizePath",
+   "in": {
+    "path": "a..b/c.d."
+   },
+   "out": {
+    "ok": true,
+    "path": "a..b/c.d."
+   }
+  }
+ ]
+}

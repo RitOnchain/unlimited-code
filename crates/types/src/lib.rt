@@ -1,0 +1,206 @@
+//! Unlimited Code's shared types: the limits, routes, errors and chat messages that the
+//! engine crates hand to each other. They mirror web/src/contracts.ts, in the same order.
+//! Built by @RitOnchain (https://x.com/RitOnchain).
+//!
+//! This crate holds data and no logic. Token counts and request counts are `usize`, times
+//! are milliseconds in a `u64`, and a number that TypeScript marks optional is an `Option`.
+//! Tool arguments and tool schemas are JSON values, so the crate is in the Rust dialect
+//! like uc_json, which it builds on.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use uc_json::Value;
+
+// ---------- providers ----------
+
+/// What a provider allows. A limit that is `None` is not known and never blocks.
+#[derive(Copy, Clone)]
+pub struct Limits {
+    /// requests per minute / hour / day
+    pub rpm: Option<usize>,
+    pub rph: Option<usize>,
+    pub rpd: Option<usize>,
+    /// tokens per minute / day
+    pub tpm: Option<usize>,
+    pub tpd: Option<usize>,
+}
+
+impl Limits {
+    /// No limit is known: the `{}` of the TypeScript engine.
+    pub fn none() -> Limits {
+        Limits { rpm: None, rph: None, rpd: None, tpm: None, tpd: None }
+    }
+}
+
+/// How a model takes tool calls: the provider's function calling, or `<tool_call>` blocks
+/// written in the reply.
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum ToolSupport {
+    Native,
+    Text,
+    Unknown,
+}
+
+/// One model at one provider.
+#[derive(Clone)]
+pub struct RouteRef {
+    pub provider: String,
+    pub model: String,
+}
+
+/// provider id, two colons, model id
+pub fn route_key(provider: &str, model: &str) -> String {
+    let mut key = String::from(provider);
+    key.push_str("::");
+    key.push_str(model);
+    key
+}
+
+/// Tokens one request used.
+#[derive(Copy, Clone)]
+pub struct Usage {
+    pub input: usize,
+    pub output: usize,
+}
+
+/// Why a request to a provider failed. The router picks the cooldown from it.
+#[derive(Copy, Clone, PartialEq, Eq)]
+pub enum ErrorClass {
+    /// per-minute style limit: wait a little or use another route
+    RateShort,
+    /// daily or monthly cap: this route is done for now
+    RateLong,
+    /// missing or wrong key
+    Auth,
+    /// the provider wants money
+    Payment,
+    /// model id no longer served
+    ModelGone,
+    /// prompt too long for this model
+    Context,
+    /// 503 / 529 / timeout
+    Overloaded,
+    /// other 5xx
+    Server,
+    /// no answer at all: offline, DNS, or blocked by CORS
+    Network,
+    /// the provider rejected the request shape
+    BadRequest,
+    /// content filter
+    Filtered,
+    /// stopped by the user
+    Aborted,
+}
+
+impl ErrorClass {
+    /// The name the TypeScript engine and the test vectors use for this class.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            ErrorClass::RateShort => "rate_short",
+            ErrorClass::RateLong => "rate_long",
+            ErrorClass::Auth => "auth",
+            ErrorClass::Payment => "payment",
+            ErrorClass::ModelGone => "model_gone",
+            ErrorClass::Context => "context",
+            ErrorClass::Overloaded => "overloaded",
+            ErrorClass::Server => "server",
+            ErrorClass::Network => "network",
+            ErrorClass::BadRequest => "bad_request",
+            ErrorClass::Filtered => "filtered",
+            ErrorClass::Aborted => "aborted",
+        }
+    }
+}
+
+// ---------- chat ----------
+
+/// A tool call whose arguments parsed.
+#[derive(Clone)]
+pub struct ToolCall {
+    pub id: String,
+    pub name: String,
+    /// The arguments: a JSON object.
+    pub args: Value,
+}
+
+/// One message of a conversation.
+#[derive(Clone)]
+pub enum ChatMessage {
+    System { content: String },
+    User { content: String },
+    /// `tool_calls` is empty when the reply calls no tool.
+    Assistant { content: String, tool_calls: Vec<ToolCall> },
+    /// What a tool answered to the call `call_id`.
+    Tool { call_id: String, name: String, content: String, is_error: bool },
+}
+
+impl ChatMessage {
+    /// The text of the message, whatever its role.
+    pub fn content(&self) -> &str {
+        match self {
+            ChatMessage::System { content } => content.as_str(),
+            ChatMessage::User { content } => content.as_str(),
+            ChatMessage::Assistant { content, .. } => content.as_str(),
+            ChatMessage::Tool { content, .. } => content.as_str(),
+        }
+    }
+}
+
+/// A tool as a model is told about it.
+#[derive(Clone)]
+pub struct ToolSpec {
+    pub name: String,
+    pub description: String,
+    /// JSON Schema, type "object"
+    pub parameters: Value,
+}
+
+// ---------- routing ----------
+
+/// A route with what the router needs to know about it.
+#[derive(Clone)]
+pub struct RouteInfo {
+    pub provider: String,
+    pub model: String,
+    /// `route_key(provider, model)`
+    pub key: String,
+    pub provider_name: String,
+    pub model_name: String,
+    /// 0-100, how well the model does as a coding agent; drives the Auto order
+    pub rank: u32,
+    /// context window in tokens (0 when unknown)
+    pub context: usize,
+    /// the most tokens a reply may have (0 when unknown)
+    pub max_output: usize,
+    pub tools: ToolSupport,
+    pub limits: Limits,
+    /// keyless, local, or a key is saved
+    pub ready: bool,
+    /// the host says it may train on prompts
+    pub trains: bool,
+}
+
+/// What the router answers when asked for a route.
+#[derive(Clone)]
+pub enum PickResult {
+    Go { route: RouteInfo },
+    /// every route is cooling down; this one is free first
+    Wait { route: RouteInfo, wait_ms: u64 },
+    /// nothing is set up that could ever answer
+    None { reason: String },
+}
+
+/// How much of a provider's allowance is used, for the usage panel.
+#[derive(Clone)]
+pub struct ProviderUsage {
+    pub provider: String,
+    /// requests in the last minute / hour / day
+    pub minute: usize,
+    pub hour: usize,
+    pub day: usize,
+    pub tokens_day: usize,
+    /// 0 when available now
+    pub cooldown_ms: u64,
+    pub last_error: Option<ErrorClass>,
+}

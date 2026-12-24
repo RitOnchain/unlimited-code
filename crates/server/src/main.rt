@@ -1,0 +1,626 @@
+//! Unlimited Code's native self-host server: it serves the built page from a folder and
+//! answers the bridge API (docs/BRIDGE_API.md) for one project folder, from one process.
+//! Built by @RitOnchain (https://x.com/RitOnchain).
+//!
+//! It gives the page what a browser tab cannot have: a folder on this machine without a
+//! file picker, and the engine's edits and search run natively. It has no shell (Rattle
+//! cannot start a process) and no provider proxy (Rattle's library has no TLS); the Node
+//! bridge, tools/bridge.mjs, has those.
+//!
+//! Safety, as BRIDGE_API.md asks: it listens on 127.0.0.1 unless UC_HOST says otherwise;
+//! every /api request must carry the token in x-uc-token, compared in constant time; the
+//! Host header must name this server, which stops DNS rebinding; an Origin header must be
+//! this server's own; no CORS header is ever sent and OPTIONS is answered with 405; every
+//! path is normalized, joined to the root and refused if any part of it is a symbolic
+//! link; the calls that change files cannot touch the folder of the page itself; and
+//! nothing about a request is logged.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+mod api;
+mod files;
+mod http;
+#[cfg(test)]
+mod tests;
+
+use std::fs::File;
+use std::io::Read;
+use std::sync::{Arc, Mutex};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use http::Reply;
+
+/// Most connections served at once.
+const MAX_CONNECTIONS: usize = 64;
+/// A file of the built page larger than this is not served.
+const MAX_STATIC_BYTES: usize = 67_108_864;
+
+pub struct Config {
+    /// The project folder: absolute, with its symbolic links resolved at start-up.
+    pub root: String,
+    /// Its last segment, which is all that /api/info tells the page.
+    pub root_name: String,
+    /// The folder with the built page: absolute, with its symbolic links resolved at
+    /// start-up as far as it exists. "" when UC_UI is not set: then no page is served.
+    pub ui: String,
+    /// The places of the page folder that the file calls must not change (BRIDGE_API.md,
+    /// rule 11), in lower case: the folder under the name it was given, and where it
+    /// really is. Empty when there is no page folder.
+    pub page_spots: Vec<String>,
+    /// The host to listen on, in lower case and without brackets.
+    pub host: String,
+    pub port: String,
+    pub token: String,
+    /// Random text for the names of temporary files.
+    pub seed: String,
+}
+
+/// What to do with a request, decided from its head alone.
+enum Step {
+    Refuse(Reply),
+    Page,
+    Api(api::Route),
+}
+
+// ---------- settings ----------
+
+/// An environment variable, or `default` when it is unset or empty.
+fn setting(name: &str, default: &str) -> String {
+    match std::env::var(name) {
+        Ok(value) => {
+            if value.len() > 0 { value } else { String::from(default) }
+        }
+        Err(_) => String::from(default),
+    }
+}
+
+fn text_of_path(path: std::path::PathBuf) -> Option<String> {
+    match path.into_os_string().into_string() {
+        Ok(text) => Some(text),
+        Err(_) => None,
+    }
+}
+
+/// The folder that relative settings start from: the one `bazel run` was called in, or
+/// else the current folder.
+fn start_folder() -> Option<String> {
+    let from_bazel = setting("BUILD_WORKING_DIRECTORY", "");
+    if from_bazel.as_str().starts_with('/') {
+        return Some(from_bazel);
+    }
+    match std::env::current_dir() {
+        Ok(path) => text_of_path(path),
+        Err(_) => None,
+    }
+}
+
+/// `value` as an absolute path: itself, or under `base` when it is relative.
+fn absolute(base: &str, value: &str) -> String {
+    if value.starts_with('/') {
+        return String::from(value);
+    }
+    files::join_root(base, value)
+}
+
+/// The path with "." and ".." and its symbolic links resolved, if it exists.
+fn canonical(path: &str) -> Option<String> {
+    match std::fs::canonicalize(path) {
+        Ok(real) => text_of_path(real),
+        Err(_) => None,
+    }
+}
+
+/// Where a path that may not exist yet really is: its nearest folder that exists, with
+/// the symbolic links resolved, then the rest of the path as it was written.
+fn nearest_real(path: &str) -> String {
+    let mut head = String::from(path);
+    let mut rest = String::new();
+    loop {
+        if let Some(real) = canonical(head.as_str()) {
+            return if rest.len() == 0 { real } else { files::join_root(real.as_str(), rest.as_str()) };
+        }
+        let parent = String::from(files::parent_of(head.as_str()));
+        let name = String::from(files::base_name(head.as_str()));
+        if name.len() == 0 || parent.len() >= head.len() {
+            // Nothing is left to go up from.
+            return String::from(path);
+        }
+        rest = if rest.len() == 0 { name } else { files::join_root(name.as_str(), rest.as_str()) };
+        head = parent;
+    }
+}
+
+fn is_folder(path: &str) -> bool {
+    match std::fs::metadata(path) {
+        Ok(meta) => meta.is_dir(),
+        Err(_) => false,
+    }
+}
+
+/// `count` bytes from the system's random source, as hexadecimal text.
+fn random_hex(count: usize) -> Option<String> {
+    let mut file = match File::open("/dev/urandom") {
+        Ok(f) => f,
+        Err(_) => return None,
+    };
+    let mut bytes: Vec<u8> = Vec::with_capacity(count);
+    let mut buf = [0u8; 32];
+    let mut tries: usize = 0;
+    while bytes.len() < count && tries < 64 {
+        tries += 1;
+        let n = match file.read(&mut buf) {
+            Ok(k) => k,
+            Err(_) => return None,
+        };
+        if n == 0 {
+            return None;
+        }
+        let mut i: usize = 0;
+        while i < n && i < buf.len() && bytes.len() < count {
+            bytes.push(buf[i]);
+            i += 1;
+        }
+    }
+    if bytes.len() == count { Some(http::hex_encode(bytes.as_slice())) } else { None }
+}
+
+/// The time now as text, for a temporary-file tag when there is no random source.
+fn clock_text() -> String {
+    match SystemTime::now().duration_since(UNIX_EPOCH) {
+        Ok(d) => {
+            let mut text = d.as_secs().to_string();
+            text.push('-');
+            text.push_str(&d.subsec_nanos().to_string());
+            text
+        }
+        Err(_) => String::from("0"),
+    }
+}
+
+/// UC_HOST in lower case and without the brackets of an IPv6 address, if it is a name or
+/// an address and nothing else.
+fn clean_host(value: &str) -> Option<String> {
+    let lower = value.to_ascii_lowercase();
+    let b = lower.as_bytes();
+    let mut from: usize = 0;
+    let mut to: usize = b.len();
+    if b.len() >= 2 && b[0] == b'[' && b[b.len() - 1] == b']' {
+        from = 1;
+        to = b.len() - 1;
+    }
+    if from >= to || to - from > 253 {
+        return None;
+    }
+    let mut i: usize = from;
+    while i < to {
+        let c = b[i];
+        let ok = (c >= b'a' && c <= b'z') || (c >= b'0' && c <= b'9') || c == b'.' || c == b'-' || c == b':';
+        if !ok {
+            return None;
+        }
+        i += 1;
+    }
+    let inner: &str = &lower.as_str()[from..to];
+    Some(String::from(inner))
+}
+
+/// Whether a host is this machine alone: localhost, ::1 or 127.x.x.x.
+pub fn is_loopback(host: &str) -> bool {
+    if host == "localhost" || host == "::1" {
+        return true;
+    }
+    let mut parts: usize = 0;
+    for part in host.split('.') {
+        parts += 1;
+        let b = part.as_bytes();
+        if b.len() == 0 || b.len() > 3 || parts > 4 {
+            return false;
+        }
+        let mut i: usize = 0;
+        while i < b.len() {
+            if b[i] < b'0' || b[i] > b'9' {
+                return false;
+            }
+            i += 1;
+        }
+        if parts == 1 && part != "127" {
+            return false;
+        }
+    }
+    parts == 4
+}
+
+/// The host to print in the address that the user opens.
+fn shown_host(host: &str) -> String {
+    if host == "0.0.0.0" || host == "::" {
+        return String::from("localhost");
+    }
+    if host.contains(':') {
+        let mut text = String::from("[");
+        text.push_str(host);
+        text.push(']');
+        return text;
+    }
+    String::from(host)
+}
+
+fn load_config() -> Result<Config, String> {
+    let base = match start_folder() {
+        Some(b) => b,
+        None => return Err(String::from("the current folder could not be read; set UC_ROOT to the project folder")),
+    };
+
+    let root_setting = setting("UC_ROOT", ".");
+    let root_wanted = absolute(base.as_str(), root_setting.as_str());
+    let root = match canonical(root_wanted.as_str()) {
+        Some(r) => r,
+        None => return Err(format!("the project folder {} was not found; set UC_ROOT to a folder", root_wanted)),
+    };
+    if !is_folder(root.as_str()) {
+        return Err(format!("{} is not a folder; set UC_ROOT to the project folder", root));
+    }
+    let name = files::base_name(root.as_str());
+    let root_name = if name.len() == 0 { String::from("/") } else { String::from(name) };
+
+    // The page folder has no default. The current folder is the project, and a project
+    // must not be able to supply the page that is handed the token. So UC_UI has to be
+    // set; without it the API is served and the page address says what to set.
+    //
+    // When it is set, the folder is fixed now, and so are the places that the file calls
+    // must leave alone: the folder under its own name and where it really is. They differ
+    // when the name is a symbolic link.
+    let ui_setting = setting("UC_UI", "");
+    let mut ui = String::new();
+    let mut page_spots: Vec<String> = Vec::new();
+    if ui_setting.len() > 0 {
+        let ui_wanted = files::tidy_absolute(absolute(base.as_str(), ui_setting.as_str()).as_str());
+        ui = nearest_real(ui_wanted.as_str());
+        let ui_holder = nearest_real(files::parent_of(ui_wanted.as_str()));
+        let ui_named = files::join_root(ui_holder.as_str(), files::base_name(ui_wanted.as_str()));
+        page_spots.push(ui_named.as_str().to_lowercase());
+        page_spots.push(ui.as_str().to_lowercase());
+    }
+
+    let host_setting = setting("UC_HOST", "127.0.0.1");
+    let host = match clean_host(host_setting.as_str()) {
+        Some(h) => h,
+        None => return Err(String::from("UC_HOST must be a host name or an IP address")),
+    };
+
+    let port_setting = setting("UC_PORT", "8787");
+    let port = match http::parse_decimal(port_setting.as_str()) {
+        Some(n) => {
+            if n < 1 || n > 65535 {
+                return Err(String::from("UC_PORT must be a number from 1 to 65535"));
+            }
+            n.to_string()
+        }
+        None => return Err(String::from("UC_PORT must be a number from 1 to 65535")),
+    };
+
+    // No token, no server: every API call has to carry one.
+    let token_setting = setting("UC_TOKEN", "");
+    let token = if token_setting.len() > 0 {
+        if !http::token_shape_ok(token_setting.as_str()) {
+            return Err(String::from("UC_TOKEN must be 16 to 256 letters, digits and . _ ~ - (or leave it unset and one is made)"));
+        }
+        token_setting
+    } else {
+        match random_hex(16) {
+            Some(t) => t,
+            None => return Err(String::from("no token could be made from /dev/urandom; set UC_TOKEN to a long random value")),
+        }
+    };
+
+    let seed = match random_hex(8) {
+        Some(s) => s,
+        None => clock_text(),
+    };
+
+    Ok(Config { root, root_name, ui, page_spots, host, port, token, seed })
+}
+
+// ---------- requests ----------
+
+fn not_served() -> Reply {
+    http::error_reply("404 Not Found", "not_found", "There is no such file or folder.")
+}
+
+fn bad_page_path() -> Reply {
+    http::error_reply(
+        "400 Bad Request",
+        "bad_path",
+        "That address cannot be used. It has \"..\", a backslash or a control character in it.",
+    )
+}
+
+/// The answer for the page when UC_UI is not set: one line of plain text that says what
+/// to set. The server never takes the page from the current folder by itself.
+fn no_page_folder() -> Reply {
+    let text = String::from("No page folder is set. Set UC_UI to the folder of the built page (web/dist), outside the project.\n");
+    Reply {
+        status: "503 Service Unavailable",
+        content_type: "text/plain; charset=utf-8",
+        extra: http::NO_STORE,
+        body: text.into_bytes(),
+    }
+}
+
+/// The answer when the page itself is missing: one line of plain text that says how to
+/// build it.
+fn not_built() -> Reply {
+    Reply {
+        status: "503 Service Unavailable",
+        content_type: "text/plain; charset=utf-8",
+        extra: http::NO_STORE,
+        body: String::from("The page is not built yet. Run: cd web && npm install && npm run build\n").into_bytes(),
+    }
+}
+
+/// A file of the built page. Only GET and HEAD reach this, and only the UI folder is
+/// read: the path is decoded strictly, refused if it has "..", a backslash or a symbolic
+/// link, and normalized with the engine's rule. Folders are never listed. Without a page
+/// folder nothing is read at all.
+pub fn page_file(cfg: &Config, raw_path: &str) -> Reply {
+    if cfg.ui.len() == 0 {
+        return no_page_folder();
+    }
+    let decoded = match http::percent_decode(raw_path, false) {
+        Some(p) => p,
+        None => {
+            return http::error_reply(
+                "400 Bad Request",
+                "bad_request",
+                "That address is not valid percent-encoded UTF-8.",
+            );
+        }
+    };
+    if decoded.as_str().contains('\\') || files::has_dot_dot(decoded.as_str()) {
+        return bad_page_path();
+    }
+    let normal = match uc_paths::normalize_path(decoded.as_str()) {
+        Ok(r) => r,
+        Err(_) => return bad_page_path(),
+    };
+    if !files::is_clean_relative(normal.as_str()) {
+        return bad_page_path();
+    }
+    let rel = if normal.len() == 0 { String::from("index.html") } else { normal };
+    if files::has_link(cfg.ui.as_str(), rel.as_str()) {
+        return http::error_reply(
+            "403 Forbidden",
+            "outside",
+            "That path goes through a symbolic link, which this server does not follow.",
+        );
+    }
+    let full = files::join_root(cfg.ui.as_str(), rel.as_str());
+    let is_file = match files::stat(full.as_str()) {
+        Ok(found) => match found.kind {
+            files::Kind::File => true,
+            _ => false,
+        },
+        Err(_) => false,
+    };
+    if !is_file {
+        return if rel == "index.html" { not_built() } else { not_served() };
+    }
+    match files::read_capped(full.as_str(), MAX_STATIC_BYTES) {
+        Ok(bytes) => Reply {
+            status: "200 OK",
+            content_type: http::content_type(rel.as_str()),
+            extra: if rel == "index.html" { http::NO_STORE } else { "" },
+            body: bytes,
+        },
+        Err(_) => not_served(),
+    }
+}
+
+/// Applies the security rules to a request head, in this order: OPTIONS, Host, Origin,
+/// then for /api the token, the endpoint and the body size, and for the page the method.
+fn check(cfg: &Config, head: &http::Head) -> Step {
+    let method = head.method.as_str();
+    let path = head.path.as_str();
+    let on_api = path == "/api" || path.starts_with("/api/");
+    // A browser asks with OPTIONS before it lets another site send the token header. The
+    // answer is always no.
+    if method == "OPTIONS" {
+        return Step::Refuse(api::wrong_method(on_api));
+    }
+    if !http::host_allowed(head.host.as_str(), cfg.host.as_str(), cfg.port.as_str()) {
+        return Step::Refuse(http::error_reply(
+            "403 Forbidden",
+            "host",
+            "Open the page by the address that the server printed, or set UC_HOST to the host you use.",
+        ));
+    }
+    if head.has_origin && !http::origin_allowed(head.origin.as_str(), head.host.as_str()) {
+        return Step::Refuse(http::error_reply(
+            "403 Forbidden",
+            "origin",
+            "Requests from other sites are not allowed.",
+        ));
+    }
+    if on_api {
+        if !http::same_secret(head.token.as_str(), cfg.token.as_str()) {
+            return Step::Refuse(http::error_reply(
+                "401 Unauthorized",
+                "token",
+                "The token is missing or wrong. Open the address that the server printed when it started.",
+            ));
+        }
+        let wanted = api::route(method, path);
+        match wanted {
+            api::Route::NodeOnly => return Step::Refuse(api::node_only()),
+            api::Route::Unknown => return Step::Refuse(api::unknown()),
+            _ => {}
+        }
+        if head.length_too_long || head.content_length > http::MAX_BODY_BYTES as u64 {
+            return Step::Refuse(http::error_reply(
+                "413 Payload Too Large",
+                "too_large",
+                "The request body is larger than 20 MB.",
+            ));
+        }
+        return Step::Api(wanted);
+    }
+    if method == "GET" || method == "HEAD" {
+        return Step::Page;
+    }
+    Step::Refuse(api::wrong_method(false))
+}
+
+/// Serves one connection: one request, one reply, then the connection closes.
+fn serve(mut stream: TcpStream, shared_cfg: Arc<Config>, shared_writes: Arc<Mutex<u64>>) {
+    let cfg: &Config = &*shared_cfg;
+    let writes: &Mutex<u64> = &*shared_writes;
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+    let head = match http::read_head(&mut stream) {
+        http::HeadOutcome::Head(h) => h,
+        http::HeadOutcome::Reject(status, code, message) => {
+            http::write_reply(&mut stream, &http::error_reply(status, code, message), false);
+            return;
+        }
+        http::HeadOutcome::Closed => return,
+    };
+    let head_only = head.method == "HEAD";
+    // How much of the body has not been read yet.
+    let early = head.early.len() as u64;
+    let unread: u64 = if head.length_too_long {
+        u64::MAX
+    } else if head.content_length > early {
+        head.content_length - early
+    } else {
+        0
+    };
+    match check(cfg, &head) {
+        Step::Refuse(reply) => {
+            http::write_reply(&mut stream, &reply, head_only);
+            http::drain(&mut stream, unread);
+        }
+        Step::Page => {
+            let reply = page_file(cfg, head.path.as_str());
+            http::write_reply(&mut stream, &reply, head_only);
+            http::drain(&mut stream, unread);
+        }
+        Step::Api(wanted) => {
+            if api::takes_body(wanted) {
+                if head.expects_continue && unread > 0 {
+                    http::send_continue(&mut stream);
+                }
+                // `check` has made sure that the length is at most MAX_BODY_BYTES.
+                let length = head.content_length as usize;
+                match http::read_body(&mut stream, length, head.early.as_slice()) {
+                    http::BodyOutcome::Body(body) => {
+                        let reply = api::answer(cfg, writes, wanted, head.query.as_str(), body.as_slice());
+                        http::write_reply(&mut stream, &reply, false);
+                    }
+                    http::BodyOutcome::Reject(status, code, message) => {
+                        http::write_reply(&mut stream, &http::error_reply(status, code, message), false);
+                    }
+                }
+            } else {
+                let none: Vec<u8> = Vec::new();
+                let reply = api::answer(cfg, writes, wanted, head.query.as_str(), none.as_slice());
+                http::write_reply(&mut stream, &reply, false);
+                http::drain(&mut stream, unread);
+            }
+        }
+    }
+}
+
+fn main() -> u8 {
+    let cfg = match load_config() {
+        Ok(c) => c,
+        Err(message) => {
+            eprintln!("unlimited-code: {}", message);
+            return 1;
+        }
+    };
+    let port: u16 = match http::parse_decimal(cfg.port.as_str()) {
+        Some(n) => n as u16,
+        None => 8787,
+    };
+    let listener = match TcpListener::bind((cfg.host.as_str(), port)) {
+        Ok(l) => l,
+        Err(_) => {
+            eprintln!(
+                "unlimited-code: could not listen on {} port {} (is the port in use? set UC_PORT)",
+                cfg.host, cfg.port
+            );
+            return 1;
+        }
+    };
+    if cfg.ui.len() == 0 {
+        eprintln!(
+            "unlimited-code: no page folder is set, so only the API is served; set UC_UI to the folder of the built page (web/dist), outside the project"
+        );
+    } else if !is_folder(cfg.ui.as_str()) {
+        eprintln!(
+            "unlimited-code: the page was not found in {}; build it (cd web && npm run build) or set UC_UI",
+            cfg.ui
+        );
+    }
+    if !is_loopback(cfg.host.as_str()) {
+        eprintln!(
+            "unlimited-code: warning: listening on {}, which other machines may reach; anyone who learns the token can read and change the project",
+            cfg.host
+        );
+    }
+    if cfg.ui.len() > 0 && files::holds(cfg.root.as_str(), cfg.ui.as_str()) {
+        eprintln!(
+            "unlimited-code: warning: the page folder {} is inside the project, and the page is handed the token; only do this with a project you trust, or set UC_UI to a copy of the page outside it",
+            cfg.ui
+        );
+    }
+    println!(
+        "Unlimited Code is ready: http://{}:{}/#token={}",
+        shown_host(cfg.host.as_str()),
+        cfg.port,
+        cfg.token
+    );
+
+    let shared_cfg = Arc::new(cfg);
+    let shared_writes = Arc::new(Mutex::new(0u64));
+    let connections = Arc::new(Mutex::new(0usize));
+    for conn in listener.incoming() {
+        match conn {
+            Ok(mut stream) => {
+                let admitted = {
+                    let mut count = connections.lock().unwrap();
+                    if *count >= MAX_CONNECTIONS {
+                        false
+                    } else {
+                        *count += 1;
+                        true
+                    }
+                };
+                if !admitted {
+                    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+                    let busy = http::error_reply(
+                        "503 Service Unavailable",
+                        "busy",
+                        "Too many connections are open. Try again in a moment.",
+                    );
+                    http::write_reply(&mut stream, &busy, false);
+                    continue;
+                }
+                let cfg_copy = shared_cfg.clone();
+                let writes_copy = shared_writes.clone();
+                let counter = connections.clone();
+                let _ = thread::spawn(move || {
+                    serve(stream, cfg_copy, writes_copy);
+                    let mut count = counter.lock().unwrap();
+                    if *count > 0 {
+                        *count -= 1;
+                    }
+                });
+            }
+            Err(_) => thread::sleep(Duration::from_millis(50)),
+        }
+    }
+    0
+}

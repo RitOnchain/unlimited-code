@@ -1,0 +1,1394 @@
+//! Tests for uc_router: the classes of a failed request and the never-ending router. They
+//! are the cases of web/tests/vectors/classify.json and router.json, of
+//! web/tests/fixtures/errors.json and of web/src/engine/smoke.test.ts, written out here, so
+//! the Rattle engine and its TypeScript port are held to the same answers. The comment
+//! above a check is the name of its case in the vectors, and a router test is one scenario.
+//!
+//! tests/src/lib.rt takes this file in with `mod router_tests;`.
+
+#![dialect(Rust)]
+
+use uc_json::Value;
+use uc_router::{ErrorFacts, PickNeed, Router, RouterSnapshot, classify_error, mentions_no_tools, provider_of};
+use uc_types::{ErrorClass, Limits, PickResult, ProviderUsage, RouteInfo, ToolSupport, Usage, route_key};
+
+/// The time every scenario starts at, in milliseconds: 4 October 2024, 10:00 UTC.
+const T0: u64 = 1_728_036_000_000;
+
+/// Parses JSON that a test wrote itself.
+fn json(text: &str) -> Value {
+    match uc_json::parse(text) {
+        Ok(v) => v,
+        Err(_) => panic!("the JSON of a test should parse"),
+    }
+}
+
+/// The class of a failed request.
+fn class_of(status: Option<u32>, body: &str, retry_after_sec: Option<f64>, network: bool) -> &'static str {
+    let facts = ErrorFacts { status, body: String::from(body), retry_after_sec, network };
+    classify_error(&facts).cls.as_str()
+}
+
+/// The class of a failed request, and after a space the wait in ms when one was given.
+fn classified(status: Option<u32>, body: &str, retry_after_sec: Option<f64>, network: bool) -> String {
+    let facts = ErrorFacts { status, body: String::from(body), retry_after_sec, network };
+    let got = classify_error(&facts);
+    match got.retry_after_ms {
+        Some(ms) => format!("{} {}", got.cls.as_str(), ms),
+        None => String::from(got.cls.as_str()),
+    }
+}
+
+/// A route as the vectors write one.
+fn route(provider: &str, model: &str, rank: u32, context: usize, limits: Limits, ready: bool) -> RouteInfo {
+    RouteInfo {
+        provider: String::from(provider),
+        model: String::from(model),
+        key: route_key(provider, model),
+        provider_name: provider.to_ascii_uppercase(),
+        model_name: String::from(model),
+        rank,
+        context,
+        max_output: 4096,
+        tools: ToolSupport::Native,
+        limits,
+        ready,
+        trains: false,
+    }
+}
+
+/// A request of this size, with no wish for a route.
+fn need(input_tokens: usize) -> PickNeed {
+    PickNeed { input_tokens, pinned: None, current: None, exclude: Vec::new() }
+}
+
+/// A request of this size. `pinned` and `current` are "" when there is none.
+fn need_of(input_tokens: usize, pinned: &str, current: &str, exclude: &[&str]) -> PickNeed {
+    let mut left_out: Vec<String> = Vec::new();
+    let mut i: usize = 0;
+    while i < exclude.len() {
+        left_out.push(String::from(exclude[i]));
+        i += 1;
+    }
+    PickNeed {
+        input_tokens,
+        pinned: if pinned.len() > 0 { Some(String::from(pinned)) } else { None },
+        current: if current.len() > 0 { Some(String::from(current)) } else { None },
+        exclude: left_out,
+    }
+}
+
+/// A pick in a few words: "go KEY", "wait KEY MS" or "none REASON".
+fn brief(picked: &PickResult) -> String {
+    match picked {
+        PickResult::Go { route: to } => format!("go {}", to.key),
+        PickResult::Wait { route: to, wait_ms } => format!("wait {} {}", to.key, *wait_ms),
+        PickResult::None { reason } => format!("none {}", reason),
+    }
+}
+
+/// Usage rows in a few words, "PROVIDER MINUTE HOUR DAY TOKENS REST LAST" joined by "; ".
+/// LAST is the last error, or "-".
+fn rows(usage: &[ProviderUsage]) -> String {
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < usage.len() {
+        if i > 0 {
+            out.push_str("; ");
+        }
+        let u = &usage[i];
+        let last = match u.last_error {
+            Some(cls) => cls.as_str(),
+            None => "-",
+        };
+        let row = format!("{} {} {} {} {} {} {}", u.provider, u.minute, u.hour, u.day, u.tokens_day, u.cooldown_ms, last);
+        out.push_str(row.as_str());
+        i += 1;
+    }
+    out
+}
+
+/// What the router remembers, as the JSON text the page stores.
+fn stored(router: &Router) -> String {
+    uc_json::stringify(&router.snapshot().to_json())
+}
+
+/// Loads a stored snapshot into a router. Text that is not a snapshot changes nothing.
+fn load(router: &mut Router, text: &str) {
+    match RouterSnapshot::from_json(&json(text)) {
+        Some(snapshot) => router.restore(&snapshot),
+        None => {}
+    }
+}
+
+/// A new router takes over from a snapshot that went through JSON, as it does after a
+/// page reload. Gives the new router, and whether it remembers the same as the old one.
+fn restore_copy(router: &Router, routes: &[RouteInfo]) -> (Router, bool) {
+    let before = stored(router);
+    let mut next = Router::new();
+    next.set_routes(routes);
+    load(&mut next, before.as_str());
+    let same = stored(&next) == before;
+    (next, same)
+}
+
+// ---------- errors ----------
+
+#[test]
+fn classify_network() {
+    // network: no answer at all
+    assert!(classified(None, "", None, true) == "network");
+    // network wins over everything else
+    assert!(classified(Some(429), "rate limit", Some(5.0), true) == "network 5000");
+    // network false is not a network error
+    assert!(classified(Some(500), "", None, false) == "server");
+}
+
+#[test]
+fn classify_context() {
+    // context: status 413
+    assert!(classified(Some(413), "", None, false) == "context");
+    // context: body mentions "context length"
+    assert!(classified(Some(400), "Error: the context length was hit.", None, false) == "context");
+    // context: body mentions "context window"
+    assert!(classified(Some(400), "Error: the context window was hit.", None, false) == "context");
+    // context: body mentions "maximum context"
+    assert!(classified(Some(400), "Error: the maximum context was hit.", None, false) == "context");
+    // context: body mentions "too many tokens"
+    assert!(classified(Some(400), "Error: the too many tokens was hit.", None, false) == "context");
+    // context: body mentions "prompt is too long"
+    assert!(classified(Some(400), "Error: the prompt is too long was hit.", None, false) == "context");
+    // context: body mentions "reduce the length"
+    assert!(classified(Some(400), "Error: the reduce the length was hit.", None, false) == "context");
+    // context: matched in any letter case
+    assert!(classified(Some(400), "CONTEXT WINDOW exceeded", None, false) == "context");
+    // context comes before the rate rule
+    assert!(classified(Some(429), "context length exceeded, too many requests", None, false) == "context");
+    // context comes before the auth rule
+    assert!(classified(Some(401), "prompt is too long", None, false) == "context");
+}
+
+#[test]
+fn classify_rate_limits() {
+    // rate_short: status 429, no body
+    assert!(classified(Some(429), "", None, false) == "rate_short");
+    // rate_short: retry-after of 12 s
+    assert!(classified(Some(429), "", Some(12.0), false) == "rate_short 12000");
+    // rate_short: retry-after of exactly 120 s
+    assert!(classified(Some(429), "", Some(120.0), false) == "rate_short 120000");
+    // rate_long: retry-after above 120 s
+    assert!(classified(Some(429), "", Some(121.0), false) == "rate_long 121000");
+    // rate_long: body mentions "daily"
+    assert!(classified(Some(429), "You hit the daily limit.", None, false) == "rate_long");
+    // rate_long: body mentions "per day"
+    assert!(classified(Some(429), "You hit the per day limit.", None, false) == "rate_long");
+    // rate_long: body mentions "quota"
+    assert!(classified(Some(429), "You hit the quota limit.", None, false) == "rate_long");
+    // rate_long: body mentions "monthly"
+    assert!(classified(Some(429), "You hit the monthly limit.", None, false) == "rate_long");
+    // rate_long: "per-day" with a hyphen counts too
+    assert!(classified(Some(429), "Rate limit exceeded: free-models-per-day.", None, false) == "rate_long");
+    // rate_short: status 403 with "rate limit"
+    assert!(classified(Some(403), "Rate limit exceeded", None, false) == "rate_short");
+}
+
+#[test]
+fn classify_rate_limits_2() {
+    // rate_short: status 403 with "too many requests"
+    assert!(classified(Some(403), "Too Many Requests", None, false) == "rate_short");
+    // rate_long: status 403 with "too many requests" and "daily"
+    assert!(classified(Some(403), "too many requests today, daily cap reached", None, false) == "rate_long");
+    // status 400 with "rate limit" is not a rate limit
+    assert!(classified(Some(400), "rate limit", None, false) == "bad_request");
+    // rate rule comes before payment: 429 with insufficient_quota
+    assert!(classified(Some(429), "insufficient_quota: check your plan and billing details", None, false) == "rate_long");
+}
+
+#[test]
+fn classify_auth() {
+    // auth: status 401
+    assert!(classified(Some(401), "", None, false) == "auth");
+    // auth: status 403 without rate words
+    assert!(classified(Some(403), "Forbidden", None, false) == "auth");
+    // auth: status 400 and body mentions "api key"
+    assert!(classified(Some(400), "Bad api key given", None, false) == "auth");
+    // auth: status 400 and body mentions "api_key"
+    assert!(classified(Some(400), "Bad api_key given", None, false) == "auth");
+    // auth: status 400 and body mentions "apikey"
+    assert!(classified(Some(400), "Bad apikey given", None, false) == "auth");
+    // auth: status 400 and body mentions "unauthorized"
+    assert!(classified(Some(400), "Bad unauthorized given", None, false) == "auth");
+    // auth: status 400 and body mentions "invalid token"
+    assert!(classified(Some(400), "Bad invalid token given", None, false) == "auth");
+    // auth: status 400 without those words is a bad request
+    assert!(classified(Some(400), "invalid request", None, false) == "bad_request");
+    // auth words with status 500 are a server error
+    assert!(classified(Some(500), "invalid api key", None, false) == "server");
+    // auth comes before payment: 403 with insufficient credits
+    assert!(classified(Some(403), "insufficient credits", None, false) == "auth");
+}
+
+#[test]
+fn classify_payment() {
+    // payment: status 402
+    assert!(classified(Some(402), "", None, false) == "payment");
+    // payment: insufficient credit
+    assert!(classified(Some(400), "Insufficient credit to run this model", None, false) == "payment");
+    // payment: insufficient balance
+    assert!(classified(Some(400), "insufficient balance", None, false) == "payment");
+    // payment: insufficient quota
+    assert!(classified(Some(400), "insufficient quota", None, false) == "payment");
+    // payment: billing
+    assert!(classified(Some(400), "Please check your billing details", None, false) == "payment");
+    // insufficient alone is not payment
+    assert!(classified(Some(400), "insufficient permissions for this request", None, false) == "bad_request");
+    // payment comes before model_gone
+    assert!(classified(Some(402), "model does not exist", None, false) == "payment");
+}
+
+#[test]
+fn classify_model_gone() {
+    // model_gone: status 404
+    assert!(classified(Some(404), "", None, false) == "model_gone");
+    // model_gone: body mentions "model_not_found"
+    assert!(classified(Some(400), "error: model_not_found", None, false) == "model_gone");
+    // model_gone: body mentions "does not exist"
+    assert!(classified(Some(400), "error: does not exist", None, false) == "model_gone");
+    // model_gone: body mentions "no such model"
+    assert!(classified(Some(400), "error: no such model", None, false) == "model_gone");
+    // model_gone: body mentions "not a valid model"
+    assert!(classified(Some(400), "error: not a valid model", None, false) == "model_gone");
+    // model_gone comes before filtered
+    assert!(classified(Some(404), "content_filter", None, false) == "model_gone");
+}
+
+#[test]
+fn classify_filtered() {
+    // filtered: content_filter
+    assert!(classified(Some(400), "{\"error\":{\"code\":\"content_filter\"}}", None, false) == "filtered");
+    // filtered: content policy
+    assert!(classified(Some(400), "This violates our content policy", None, false) == "filtered");
+    // filtered: safety and blocked
+    assert!(classified(Some(400), "Blocked by safety settings", None, false) == "filtered");
+    // safety alone is not filtered
+    assert!(classified(Some(400), "safety first", None, false) == "bad_request");
+    // blocked alone is not filtered
+    assert!(classified(Some(400), "request blocked", None, false) == "bad_request");
+    // filtered comes before overloaded
+    assert!(classified(Some(503), "content policy", None, false) == "filtered");
+}
+
+#[test]
+fn classify_overloaded() {
+    // overloaded: status 408
+    assert!(classified(Some(408), "", None, false) == "overloaded");
+    // overloaded: status 503
+    assert!(classified(Some(503), "", None, false) == "overloaded");
+    // overloaded: status 504
+    assert!(classified(Some(504), "", None, false) == "overloaded");
+    // overloaded: status 524
+    assert!(classified(Some(524), "", None, false) == "overloaded");
+    // overloaded: status 529
+    assert!(classified(Some(529), "", None, false) == "overloaded");
+    // overloaded: body says so, status 500
+    assert!(classified(Some(500), "The model is overloaded", None, false) == "overloaded");
+    // overloaded: body says so, no status
+    assert!(classified(None, "Engine overloaded, try later", None, false) == "overloaded");
+    // overloaded with retry-after
+    assert!(classified(Some(503), "", Some(30.0), false) == "overloaded 30000");
+}
+
+#[test]
+fn classify_server_and_bad_request() {
+    // server: status 500
+    assert!(classified(Some(500), "", None, false) == "server");
+    // server: status 502
+    assert!(classified(Some(502), "", None, false) == "server");
+    // server: status 599
+    assert!(classified(Some(599), "", None, false) == "server");
+    // bad_request: status 400
+    assert!(classified(Some(400), "messages must be an array", None, false) == "bad_request");
+    // bad_request: status 422
+    assert!(classified(Some(422), "", None, false) == "bad_request");
+    // bad_request: status 600
+    assert!(classified(Some(600), "", None, false) == "bad_request");
+    // bad_request: nothing known
+    assert!(classified(None, "", None, false) == "bad_request");
+    // bad_request: status 200 with an odd body
+    assert!(classified(Some(200), "ok", None, false) == "bad_request");
+}
+
+#[test]
+fn classify_retry_after() {
+    // retry-after 0 is given back as 0
+    assert!(classified(Some(429), "", Some(0.0), false) == "rate_short 0");
+    // a negative retry-after is ignored
+    assert!(classified(Some(429), "", Some(-5.0), false) == "rate_short");
+    // retry-after with a fraction
+    assert!(classified(Some(429), "", Some(1.5), false) == "rate_short 1500");
+    // retry-after is passed on for any class
+    assert!(classified(Some(500), "", Some(7.0), false) == "server 7000");
+}
+
+#[test]
+fn mentions_no_tools_needs_both_kinds_of_words() {
+    // no tools: tool calling is not supported
+    assert!(mentions_no_tools("`tool calling` is not supported with this model"));
+    // no tools: does not support function calling
+    assert!(mentions_no_tools("This model does not support function calling"));
+    // no tools: tools are unsupported
+    assert!(mentions_no_tools("tools are unsupported"));
+    // no tools: function calling is not available
+    assert!(mentions_no_tools("Function calling is not available for this model"));
+    // no tools: upper case
+    assert!(mentions_no_tools("TOOLS NOT SUPPORTED"));
+    // no tools: tool_choice is unsupported
+    assert!(mentions_no_tools("{\"error\":\"tool_choice is unsupported\"}"));
+    // a tool word alone is not enough
+    assert!(!mentions_no_tools("tool call failed"));
+    // not supported alone is not enough
+    assert!(!mentions_no_tools("streaming is not supported"));
+    // empty body
+    assert!(!mentions_no_tools(""));
+}
+
+/// smoke.test.ts, "classify fixtures": error replies as real providers sent them.
+#[test]
+fn classify_real_error_replies() {
+    // kilo_paid_model_no_key
+    assert!(class_of(Some(401), "{\"error\":{\"code\":\"PAID_MODEL_AUTH_REQUIRED\",\"message\":\"You need to sign in to use this model.\"},\"error_type\":\"paid_model_auth_required\"}", None, false) == "auth");
+    // kilo_wrong_key
+    assert!(class_of(Some(401), "{\"error\":{\"message\":\"Invalid token\"}}", None, false) == "auth");
+    // ovh_anonymous_cap
+    assert!(class_of(Some(429), "{\n  \"message\":\"API rate limit exceeded\",\n  \"request_id\":\"d328974ed826005fef471f69e60d243a\"\n}", Some(669326.0), false) == "rate_long");
+    // ovh_unknown_model
+    assert!(class_of(Some(404), "{\"error\":{\"code\":\"model_not_found\",\"message\":\"The model `nope-model` does not exist.\",\"param\":null,\"type\":\"invalid_request_error\"}}", None, false) == "model_gone");
+    // groq_wrong_key
+    assert!(class_of(Some(401), "{\"error\":{\"message\":\"Invalid API Key\",\"type\":\"invalid_request_error\",\"code\":\"invalid_api_key\"}}", None, false) == "auth");
+    // google_no_key
+    assert!(class_of(Some(400), "[{ \"error\": { \"code\": 400, \"message\": \"Please pass a valid API key.\", \"status\": \"INVALID_ARGUMENT\" } }]", None, false) == "auth");
+    // cors_or_offline
+    assert!(class_of(None, "", None, true) == "network");
+    // minute_limit
+    assert!(class_of(Some(429), "{\"error\":{\"message\":\"Rate limit reached for model in organization on requests per minute (RPM): Limit 30, Used 30. Please try again in 12s.\",\"type\":\"requests\",\"code\":\"rate_limit_exceeded\"}}", Some(12.0), false) == "rate_short");
+}
+
+/// More of the real error replies.
+#[test]
+fn classify_real_error_replies_2() {
+    // daily_limit
+    assert!(class_of(Some(429), "{\"error\":{\"message\":\"Rate limit exceeded: free-models-per-day. Add credits to unlock more free model requests per day\",\"code\":429}}", None, false) == "rate_long");
+    // too_long
+    assert!(class_of(Some(400), "{\"error\":{\"message\":\"This model's maximum context length is 131072 tokens. However, your messages resulted in 190000 tokens. Please reduce the length of the messages.\",\"type\":\"invalid_request_error\",\"code\":\"context_length_exceeded\"}}", None, false) == "context");
+    // overloaded
+    assert!(class_of(Some(503), "{\"error\":{\"message\":\"The model is overloaded. Please try again later.\"}}", None, false) == "overloaded");
+    // no_tools
+    assert!(class_of(Some(400), "{\"error\":{\"message\":\"`tool calling` is not supported with this model\",\"type\":\"invalid_request_error\"}}", None, false) == "bad_request");
+    // kilo_upstream_rate_limit
+    assert!(class_of(Some(429), "{\"error\":{\"message\":\"Provider returned error\",\"code\":429,\"metadata\":{\"raw\":\"prime-intellect/intellect-4:free is temporarily rate-limited upstream. Please retry shortly.\",\"provider_name\":\"Upstream\"}}}", None, false) == "rate_short");
+    // kilo_upstream_not_found
+    assert!(class_of(Some(404), "{\"error\":{\"message\":\"Provider returned error\",\"code\":404,\"metadata\":{\"raw\":\"{\\\"status\\\":404,\\\"title\\\":\\\"Not Found\\\"}\",\"provider_name\":\"Upstream\"}}}", None, false) == "model_gone");
+    // kilo_stealth_unavailable
+    assert!(class_of(Some(503), "{\"error\":{\"message\":\"The stealth model could not complete the request.\",\"type\":\"service_unavailable_error\"}}", None, false) == "overloaded");
+    // kilo_error_inside_200
+    assert!(class_of(Some(504), "{\"id\":\"01a2a6c6-9a43-752a-aff3-873a07eada8c\",\"error\":{\"message\":\"error code: 504\\n\",\"code\":504,\"metadata\":{\"error_type\":\"provider_unavailable\"}}}", None, false) == "overloaded");
+}
+
+// ---------- router ----------
+
+/// None: no routes at all.
+#[test]
+fn router_none_no_routes_at_all() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    assert!(brief(&r.pick(&need(100), now)) == "none No model is set up. Add a free key or start a local model.");
+    r.set_routes(&[]);
+    assert!(brief(&r.pick(&need(100), now)) == "none No model is set up. Add a free key or start a local model.");
+}
+
+/// None: no route is ready.
+#[test]
+fn router_none_no_route_is_ready() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 50, 0, Limits::none(), false),
+        route("p2", "c", 50, 0, Limits::none(), false),
+    ]);
+    assert!(brief(&r.pick(&need(100), now)) == "none No model is set up. Add a free key or start a local model.");
+}
+
+/// None: every ready route has too small a window.
+#[test]
+fn router_none_every_ready_route_has_too_small_a_window() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 50, 8000, Limits::none(), true),
+        route("p2", "c", 50, 4096, Limits::none(), true),
+        route("p3", "d", 50, 0, Limits::none(), false),
+    ]);
+    assert!(brief(&r.pick(&need(7000), now)) == "none This conversation is too long for the models that are set up.");
+}
+
+/// A window fits when it is at least the input plus 1024.
+#[test]
+fn router_a_window_fits_when_it_is_at_least_the_input_plus_1024() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 50, 8000, Limits::none(), true)]);
+    assert!(brief(&r.pick(&need(6976), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need(6977), now)) == "none This conversation is too long for the models that are set up.");
+}
+
+/// A window of 0 is unknown and always fits.
+#[test]
+fn router_a_window_of_0_is_unknown_and_always_fits() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 50, 0, Limits::none(), true)]);
+    assert!(brief(&r.pick(&need(10000000), now)) == "go p1::a");
+}
+
+/// None: every ready route is excluded.
+#[test]
+fn router_none_every_ready_route_is_excluded() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need_of(1, "", "", &["p1::a", "p2::c"]), now)) == "none This conversation is too long for the models that are set up.");
+}
+
+/// Go: highest rank first.
+#[test]
+fn router_go_highest_rank_first() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+        route("p1", "a", 90, 0, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Go: equal rank, the key decides.
+#[test]
+fn router_go_equal_rank_the_key_decides() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p9", "z", 80, 0, Limits::none(), true),
+        route("p1", "b", 80, 0, Limits::none(), true),
+        route("p1", "a", 80, 0, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Go: equal rank, fewer failures first.
+#[test]
+fn router_go_equal_rank_fewer_failures_first() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 80, 0, Limits::none(), true),
+        route("p2", "b", 80, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 0);
+    assert!(brief(&r.pick(&need(100), now)) == "go p2::b");
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Go: a smaller window is skipped for a long conversation.
+#[test]
+fn router_go_a_smaller_window_is_skipped_for_a_long_conversation() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 8000, Limits::none(), true),
+        route("p2", "c", 10, 200000, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need(1000), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need(50000), now)) == "go p2::c");
+}
+
+/// Stickiness: the route in use stays first while it is free.
+#[test]
+fn router_stickiness_the_route_in_use_stays_first_while_it_is_free() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need_of(100, "", "p1::b", &[]), now)) == "go p1::b");
+    assert!(r.report_failure("p1::b", ErrorClass::Server, None, now) == 10000);
+    assert!(brief(&r.pick(&need_of(100, "", "p1::b", &[]), now)) == "go p1::a");
+    now += 10000;
+    assert!(brief(&r.pick(&need_of(100, "", "p1::b", &[]), now)) == "go p1::b");
+}
+
+/// Stickiness: a current route that is not a candidate is ignored.
+#[test]
+fn router_stickiness_a_current_route_that_is_not_a_candidate_is_ignored() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need_of(100, "", "p7::gone", &[]), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need_of(100, "", "p1::b", &["p1::b"]), now)) == "go p1::a");
+}
+
+/// Pinned: the only candidate when it can be used.
+#[test]
+fn router_pinned_the_only_candidate_when_it_can_be_used() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need_of(100, "p1::b", "", &[]), now)) == "go p1::b");
+    assert!(brief(&r.pick(&need_of(100, "p1::b", "p1::a", &[]), now)) == "go p1::b");
+}
+
+/// Pinned: waits for the pinned route even when others are free.
+#[test]
+fn router_pinned_waits_for_the_pinned_route_even_when_others_are_free() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::b", ErrorClass::Server, None, now) == 10000);
+    assert!(brief(&r.pick(&need_of(100, "p1::b", "", &[]), now)) == "wait p1::b 10000");
+    now += 10000;
+    assert!(brief(&r.pick(&need_of(100, "p1::b", "", &[]), now)) == "go p1::b");
+}
+
+/// Pinned: falls back to the others when it is not ready, excluded, too small or unknown.
+#[test]
+fn router_pinned_falls_back_to_the_others_when_it_is_not_ready_excluded_too_small_or_unknown() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), false),
+        route("p2", "c", 70, 2000, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need_of(100, "p1::b", "", &[]), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need_of(5000, "p2::c", "", &[]), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need_of(100, "p2::c", "", &["p2::c"]), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need_of(100, "nope::x", "", &[]), now)) == "go p1::a");
+}
+
+/// Exclude: the next best route is used.
+#[test]
+fn router_exclude_the_next_best_route_is_used() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p1::a"]), now)) == "go p2::c");
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p1::a", "p2::c"]), now)) == "go p1::b");
+}
+
+/// Rate_short: 15 s, doubling, capped at 5 minutes.
+#[test]
+fn router_rate_short_15_s_doubling_capped_at_5_minutes() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 15000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 15000");
+    now += 14999;
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 250");
+    now += 1;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 30000);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 60000);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 120000);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 240000);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 300000);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 300000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 300000");
+}
+
+/// A success sets the failures back to none, but a rest that is under way stays.
+#[test]
+fn router_a_success_sets_the_failures_back_to_none_but_a_rest_that_is_under_way_stays() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 15000);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 30000);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 15000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 30000");
+}
+
+/// Rate_short without retry-after rests only that route.
+#[test]
+fn router_rate_short_without_retry_after_rests_only_that_route() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 15000);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::b");
+}
+
+/// Rate_short with retry-after rests the whole provider.
+#[test]
+fn router_rate_short_with_retry_after_rests_the_whole_provider() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, Some(12000), now) == 12000);
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p2::c"]), now)) == "wait p1::a 12000");
+    assert!(brief(&r.pick(&need(100), now)) == "go p2::c");
+    now += 12000;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Rate_long: until the next UTC midnight, that route only.
+#[test]
+fn router_rate_long_until_the_next_utc_midnight_that_route_only() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::RateLong, None, now) == 50400000);
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p1::b"]), now)) == "wait p1::a 50400000");
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::b");
+    now += 50399999;
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p1::b"]), now)) == "wait p1::a 250");
+    now += 1;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Rate_long just before midnight.
+#[test]
+fn router_rate_long_just_before_midnight() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    now += 50395000;
+    assert!(r.report_failure("p1::a", ErrorClass::RateLong, None, now) == 5000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 5000");
+}
+
+/// Rate_long with retry-after rests the whole provider.
+#[test]
+fn router_rate_long_with_retry_after_rests_the_whole_provider() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::RateLong, Some(669326000), now) == 669326000);
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p2::c"]), now)) == "wait p1::a 669326000");
+    assert!(brief(&r.pick(&need(100), now)) == "go p2::c");
+}
+
+/// Rate_long with retry-after is capped at 31 days.
+#[test]
+fn router_rate_long_with_retry_after_is_capped_at_31_days() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::RateLong, Some(3456000000), now) == 2678400000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 2678400000");
+}
+
+/// Auth: 365 days for the whole provider, cleared by resetProvider.
+#[test]
+fn router_auth_365_days_for_the_whole_provider_cleared_by_resetprovider() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::Auth, None, now) == 31536000000);
+    assert!(brief(&r.pick(&need(100), now)) == "go p2::c");
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p2::c"]), now)) == "wait p1::a 31536000000");
+    now += 86400000;
+    r.reset_provider("p1");
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Payment: 365 days for the whole provider, cleared by resetProvider.
+#[test]
+fn router_payment_365_days_for_the_whole_provider_cleared_by_resetprovider() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::b", ErrorClass::Payment, None, now) == 31536000000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 31536000000");
+    r.reset_provider("p1");
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// ResetProvider leaves other providers alone.
+#[test]
+fn router_resetprovider_leaves_other_providers_alone() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::Auth, None, now) == 31536000000);
+    assert!(r.report_failure("p2::c", ErrorClass::Auth, None, now) == 31536000000);
+    r.reset_provider("p1");
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p1::a"]), now)) == "wait p2::c 31536000000");
+}
+
+/// Model_gone: 24 hours, that route only.
+#[test]
+fn router_model_gone_24_hours_that_route_only() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::ModelGone, None, now) == 86400000);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::b");
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p1::b"]), now)) == "wait p1::a 86400000");
+}
+
+/// Overloaded and server: 10 s, doubling, capped at 10 minutes, one count for both.
+#[test]
+fn router_overloaded_and_server_10_s_doubling_capped_at_10_minutes_one_count_for_both() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::Overloaded, None, now) == 10000);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 20000);
+    assert!(r.report_failure("p1::a", ErrorClass::Overloaded, None, now) == 40000);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 80000);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 160000);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 320000);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 600000);
+    assert!(r.report_failure("p1::a", ErrorClass::Overloaded, None, now) == 600000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 600000");
+}
+
+/// Network: 20 s, doubling, capped at 10 minutes, for the whole provider.
+#[test]
+fn router_network_20_s_doubling_capped_at_10_minutes_for_the_whole_provider() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::Network, None, now) == 20000);
+    assert!(brief(&r.pick(&need(100), now)) == "go p2::c");
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p2::c"]), now)) == "wait p1::a 20000");
+    assert!(r.report_failure("p1::a", ErrorClass::Network, None, now) == 40000);
+    assert!(r.report_failure("p1::a", ErrorClass::Network, None, now) == 80000);
+    assert!(r.report_failure("p1::a", ErrorClass::Network, None, now) == 160000);
+    assert!(r.report_failure("p1::a", ErrorClass::Network, None, now) == 320000);
+    assert!(r.report_failure("p1::a", ErrorClass::Network, None, now) == 600000);
+    assert!(r.report_failure("p1::a", ErrorClass::Network, None, now) == 600000);
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p2::c", "p1::a"]), now)) == "wait p1::b 600000");
+}
+
+/// Bad_request: no rest, then 5 minutes from the third failure in a row.
+#[test]
+fn router_bad_request_no_rest_then_5_minutes_from_the_third_failure_in_a_row() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 0);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 0);
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 300000);
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 300000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 300000");
+}
+
+/// Context, filtered and aborted: no rest, and the failures in a row are not counted up.
+#[test]
+fn router_context_filtered_and_aborted_no_rest_and_the_failures_in_a_row_are_not_counted_up() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 0);
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 0);
+    assert!(r.report_failure("p1::a", ErrorClass::Context, None, now) == 0);
+    assert!(r.report_failure("p1::a", ErrorClass::Filtered, None, now) == 0);
+    assert!(r.report_failure("p1::a", ErrorClass::Aborted, None, now) == 0);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 300000);
+}
+
+/// A longer rest is never shortened by a shorter one.
+#[test]
+fn router_a_longer_rest_is_never_shortened_by_a_shorter_one() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::ModelGone, None, now) == 86400000);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 20000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 86400000");
+}
+
+/// A retry-after wins when it is longer than the provider rest.
+#[test]
+fn router_a_retry_after_wins_when_it_is_longer_than_the_provider_rest() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, Some(60000), now) == 60000);
+    assert!(r.report_failure("p1::b", ErrorClass::RateShort, Some(5000), now) == 5000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 60000");
+}
+
+/// A whole session: limits, failover, a wait, a wrong key put right.
+#[test]
+fn router_a_whole_session_limits_failover_a_wait_a_wrong_key_put_right() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    let routes = vec![
+        route("kilo", "auto", 80, 100000, Limits { rpm: None, rph: Some(3), rpd: None, tpm: None, tpd: None }, true),
+        route("kilo", "flint", 70, 100000, Limits { rpm: None, rph: Some(3), rpd: None, tpm: None, tpd: None }, true),
+        route("groq", "oss", 68, 100000, Limits { rpm: Some(2), rph: None, rpd: None, tpm: None, tpd: None }, true),
+        route("off", "x", 99, 0, Limits::none(), false),
+    ];
+    r.set_routes(&routes);
+    assert!(brief(&r.pick(&need(1000), now)) == "go kilo::auto");
+    assert!(brief(&r.pick(&need_of(1000, "", "groq::oss", &[]), now)) == "go groq::oss");
+    assert!(brief(&r.pick(&need_of(1000, "kilo::flint", "", &[]), now)) == "go kilo::flint");
+    assert!(r.report_failure("kilo::auto", ErrorClass::RateShort, None, now) == 15000);
+    assert!(brief(&r.pick(&need(1000), now)) == "go kilo::flint");
+    r.report_success("kilo::flint", Usage { input: 10, output: 5 }, now);
+    r.report_success("kilo::flint", Usage { input: 10, output: 5 }, now);
+    assert!(brief(&r.pick(&need(1000), now)) == "go groq::oss");
+    r.report_success("groq::oss", Usage { input: 1, output: 1 }, now);
+    r.report_success("groq::oss", Usage { input: 1, output: 1 }, now);
+    assert!(brief(&r.pick(&need(1000), now)) == "wait groq::oss 60000");
+    now += 60001;
+    assert!(brief(&r.pick(&need(1000), now)) == "go groq::oss");
+    assert!(r.report_failure("groq::oss", ErrorClass::Auth, None, now) == 31536000000);
+    r.reset_provider("groq");
+    assert!(brief(&r.pick(&need(1000), now)) == "go groq::oss");
+    assert!(brief(&r.pick(&need(200000), now)) == "none This conversation is too long for the models that are set up.");
+    assert!(rows(&r.usage(now)) == "kilo 0 3 3 30 3539999 -; groq 1 3 3 4 0 -; off 0 0 0 0 0 -");
+    let (copy, same) = restore_copy(&r, &routes);
+    assert!(same);
+    r = copy;
+    assert!(brief(&r.pick(&need(1000), now)) == "go groq::oss");
+}
+
+/// Wait: the route that is free soonest.
+#[test]
+fn router_wait_the_route_that_is_free_soonest() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::RateShort, None, now) == 15000);
+    assert!(r.report_failure("p2::c", ErrorClass::Overloaded, None, now) == 10000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p2::c 10000");
+    now += 10000;
+    assert!(brief(&r.pick(&need(100), now)) == "go p2::c");
+    now += 5000;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Wait: on a tie the higher rank.
+#[test]
+fn router_wait_on_a_tie_the_higher_rank() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p1", "a", 90, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 10000);
+    assert!(r.report_failure("p1::b", ErrorClass::Server, None, now) == 10000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 10000");
+}
+
+/// Wait: at least 250 ms.
+#[test]
+fn router_wait_at_least_250_ms() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 10000);
+    now += 9900;
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 250");
+}
+
+/// Rpm: the window is 60 s.
+#[test]
+fn router_rpm_the_window_is_60_s() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: Some(3), rph: None, rpd: None, tpm: None, tpd: None }, true)]);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    now += 10000;
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+    now += 10000;
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 40000");
+    now += 39999;
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 250");
+    now += 1;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Rph: the window is one hour.
+#[test]
+fn router_rph_the_window_is_one_hour() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: None, rph: Some(2), rpd: None, tpm: None, tpd: None }, true)]);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    now += 1800000;
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 1800000");
+    now += 1800000;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Rpd: the window is 24 hours.
+#[test]
+fn router_rpd_the_window_is_24_hours() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: None, rph: None, rpd: Some(2), tpm: None, tpd: None }, true)]);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    now += 3600000;
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 82800000");
+    now += 82800000;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// A limit counts for every route of the provider.
+#[test]
+fn router_a_limit_counts_for_every_route_of_the_provider() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits { rpm: Some(2), rph: None, rpd: None, tpm: None, tpd: None }, true),
+        route("p1", "b", 50, 0, Limits { rpm: Some(2), rph: None, rpd: None, tpm: None, tpd: None }, true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    r.report_success("p1::b", Usage { input: 100, output: 50 }, now);
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p2::c"]), now)) == "wait p1::a 60000");
+    assert!(brief(&r.pick(&need(100), now)) == "go p2::c");
+}
+
+/// Refused requests count against the limits, network errors do not.
+#[test]
+fn router_refused_requests_count_against_the_limits_network_errors_do_not() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: Some(2), rph: None, rpd: None, tpm: None, tpd: None }, true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 0);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+    assert!(r.report_failure("p1::a", ErrorClass::Context, None, now) == 0);
+    assert!(r.report_failure("p1::a", ErrorClass::Aborted, None, now) == 0);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+    assert!(r.report_failure("p1::a", ErrorClass::BadRequest, None, now) == 0);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 60000");
+}
+
+/// Tpm: the tokens of the last 60 s plus the new input.
+#[test]
+fn router_tpm_the_tokens_of_the_last_60_s_plus_the_new_input() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: None, rph: None, rpd: None, tpm: Some(1000), tpd: None }, true)]);
+    r.report_success("p1::a", Usage { input: 400, output: 200 }, now);
+    assert!(brief(&r.pick(&need(400), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need(401), now)) == "wait p1::a 60000");
+    now += 10000;
+    r.report_success("p1::a", Usage { input: 200, output: 100 }, now);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need(200), now)) == "wait p1::a 50000");
+    assert!(brief(&r.pick(&need(800), now)) == "wait p1::a 60000");
+    now += 50000;
+    assert!(brief(&r.pick(&need(200), now)) == "go p1::a");
+}
+
+/// Tpm: a request larger than the limit still goes when the window is empty.
+#[test]
+fn router_tpm_a_request_larger_than_the_limit_still_goes_when_the_window_is_empty() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: None, rph: None, rpd: None, tpm: Some(1000), tpd: None }, true)]);
+    assert!(brief(&r.pick(&need(5000), now)) == "go p1::a");
+    r.report_success("p1::a", Usage { input: 5000, output: 10 }, now);
+    assert!(brief(&r.pick(&need(5000), now)) == "wait p1::a 60000");
+    now += 60000;
+    assert!(brief(&r.pick(&need(5000), now)) == "go p1::a");
+}
+
+/// Tpd: the tokens of the last 24 hours plus the new input.
+#[test]
+fn router_tpd_the_tokens_of_the_last_24_hours_plus_the_new_input() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: None, rph: None, rpd: None, tpm: None, tpd: Some(10000) }, true)]);
+    r.report_success("p1::a", Usage { input: 8000, output: 1000 }, now);
+    assert!(brief(&r.pick(&need(1000), now)) == "go p1::a");
+    assert!(brief(&r.pick(&need(1001), now)) == "wait p1::a 86400000");
+    now += 86400000;
+    assert!(brief(&r.pick(&need(5000), now)) == "go p1::a");
+}
+
+/// A limit of 0 or less is ignored.
+#[test]
+fn router_a_limit_of_0_or_less_is_ignored() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    // the vectors give rph as -1: a count cannot be below 0 here, and such a limit is ignored like an absent one
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: Some(0), rph: None, rpd: None, tpm: Some(0), tpd: None }, true)]);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// The longest of rest and limits decides.
+#[test]
+fn router_the_longest_of_rest_and_limits_decides() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: Some(1), rph: None, rpd: None, tpm: None, tpd: None }, true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 10000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 60000");
+    assert!(r.report_failure("p1::a", ErrorClass::ModelGone, None, now) == 86400000);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 86400000");
+}
+
+/// Usage: one row per provider that has a route, in route order.
+#[test]
+fn router_usage_one_row_per_provider_that_has_a_route_in_route_order() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+        route("p3", "d", 50, 0, Limits::none(), false),
+    ]);
+    assert!(rows(&r.usage(now)) == "p1 0 0 0 0 0 -; p2 0 0 0 0 0 -; p3 0 0 0 0 0 -");
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    now += 30000;
+    assert!(r.report_failure("p1::b", ErrorClass::Server, None, now) == 10000);
+    now += 40000;
+    r.report_success("p2::c", Usage { input: 10, output: 5 }, now);
+    assert!(rows(&r.usage(now)) == "p1 1 2 2 150 0 server; p2 1 1 1 15 0 -; p3 0 0 0 0 0 -");
+    assert!(r.report_failure("p1::a", ErrorClass::Auth, None, now) == 31536000000);
+    assert!(rows(&r.usage(now)) == "p1 2 3 3 150 31536000000 auth; p2 1 1 1 15 0 -; p3 0 0 0 0 0 -");
+    now += 3600000;
+    assert!(rows(&r.usage(now)) == "p1 0 0 3 150 31532400000 auth; p2 0 0 1 15 0 -; p3 0 0 0 0 0 -");
+    now += 82800000;
+    assert!(rows(&r.usage(now)) == "p1 0 0 0 0 31449600000 auth; p2 0 0 0 0 0 -; p3 0 0 0 0 0 -");
+}
+
+/// Usage: a provider rests when all its ready routes do.
+#[test]
+fn router_usage_a_provider_rests_when_all_its_ready_routes_do() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::Server, None, now) == 10000);
+    assert!(rows(&r.usage(now)) == "p1 1 1 1 0 0 server");
+    assert!(r.report_failure("p1::b", ErrorClass::ModelGone, None, now) == 86400000);
+    assert!(rows(&r.usage(now)) == "p1 2 2 2 0 10000 model_gone");
+    now += 10000;
+    assert!(rows(&r.usage(now)) == "p1 2 2 2 0 0 model_gone");
+}
+
+/// Usage: a success clears the last error; context and filtered are shown, aborted is not.
+#[test]
+fn router_usage_a_success_clears_the_last_error_context_and_filtered_are_shown_aborted_is_not() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits::none(), true)]);
+    assert!(r.report_failure("p1::a", ErrorClass::Context, None, now) == 0);
+    assert!(rows(&r.usage(now)) == "p1 0 0 0 0 0 context");
+    assert!(r.report_failure("p1::a", ErrorClass::Aborted, None, now) == 0);
+    assert!(rows(&r.usage(now)) == "p1 0 0 0 0 0 context");
+    assert!(r.report_failure("p1::a", ErrorClass::Filtered, None, now) == 0);
+    assert!(rows(&r.usage(now)) == "p1 0 0 0 0 0 filtered");
+    r.report_success("p1::a", Usage { input: 1, output: 1 }, now);
+    assert!(rows(&r.usage(now)) == "p1 1 1 1 2 0 -");
+}
+
+/// SetRoutes keeps the state of keys that stay and drops the rest.
+#[test]
+fn router_setroutes_keeps_the_state_of_keys_that_stay_and_drops_the_rest() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+    ]);
+    assert!(r.report_failure("p1::a", ErrorClass::ModelGone, None, now) == 86400000);
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need_of(100, "", "", &["p2::c"]), now)) == "wait p1::a 86400000");
+    r.set_routes(&[route("p2", "c", 70, 0, Limits::none(), true)]);
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// SetRoutes keeps what a provider has used.
+#[test]
+fn router_setroutes_keeps_what_a_provider_has_used() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: Some(1), rph: None, rpd: None, tpm: None, tpd: None }, true)]);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    r.set_routes(&[]);
+    r.set_routes(&[route("p1", "a", 90, 0, Limits { rpm: Some(1), rph: None, rpd: None, tpm: None, tpd: None }, true)]);
+    assert!(brief(&r.pick(&need(100), now)) == "wait p1::a 60000");
+}
+
+/// Snapshot: what is stored.
+#[test]
+fn router_snapshot_what_is_stored() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[
+        route("p1", "a", 90, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ]);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    now += 1000;
+    assert!(r.report_failure("p2::c", ErrorClass::RateShort, Some(12000), now) == 12000);
+    assert!(stored(&r) == "{\"v\":1,\"routes\":{\"p1::a\":{\"cooldownUntil\":0,\"fails\":0},\"p2::c\":{\"cooldownUntil\":1728036013000,\"fails\":1}},\"providers\":{\"p1\":{\"cooldownUntil\":0,\"times\":[1728036000000],\"tokens\":[[1728036000000,150]]},\"p2\":{\"cooldownUntil\":1728036013000,\"times\":[1728036001000],\"tokens\":[],\"lastError\":\"rate_short\"}}}");
+}
+
+/// Snapshot and restore: a copy behaves the same.
+#[test]
+fn router_snapshot_and_restore_a_copy_behaves_the_same() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    let routes = vec![
+        route("p1", "a", 90, 0, Limits { rpm: Some(2), rph: None, rpd: None, tpm: None, tpd: None }, true),
+        route("p1", "b", 50, 0, Limits::none(), true),
+        route("p2", "c", 70, 0, Limits::none(), true),
+    ];
+    r.set_routes(&routes);
+    r.report_success("p1::a", Usage { input: 100, output: 50 }, now);
+    assert!(r.report_failure("p1::b", ErrorClass::ModelGone, None, now) == 86400000);
+    assert!(r.report_failure("p2::c", ErrorClass::RateShort, Some(20000), now) == 20000);
+    now += 5000;
+    r.report_success("p1::a", Usage { input: 10, output: 10 }, now);
+    let (copy, same) = restore_copy(&r, &routes);
+    assert!(same);
+    r = copy;
+    assert!(brief(&r.pick(&need(100), now)) == "wait p2::c 15000");
+    assert!(rows(&r.usage(now)) == "p1 3 3 3 170 55000 -; p2 1 1 1 0 15000 rate_short");
+    now += 15000;
+    assert!(brief(&r.pick(&need(100), now)) == "go p2::c");
+    assert!(r.report_failure("p2::c", ErrorClass::RateShort, None, now) == 30000);
+    let (copy, same) = restore_copy(&r, &routes);
+    assert!(same);
+    r = copy;
+    assert!(brief(&r.pick(&need(100), now)) == "wait p2::c 30000");
+    now += 40000;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+    let (copy, same) = restore_copy(&r, &routes);
+    assert!(same);
+    r = copy;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Restore on an empty router gives an empty router.
+#[test]
+fn router_restore_on_an_empty_router_gives_an_empty_router() {
+    let now: u64 = T0;
+    let mut r = Router::new();
+    let routes: Vec<RouteInfo> = Vec::new();
+    let (copy, same) = restore_copy(&r, &routes);
+    assert!(same);
+    r = copy;
+    assert!(brief(&r.pick(&need(100), now)) == "none No model is set up. Add a free key or start a local model.");
+    let routes = vec![
+        route("p1", "a", 90, 0, Limits::none(), true),
+    ];
+    r.set_routes(&routes);
+    let (copy, same) = restore_copy(&r, &routes);
+    assert!(same);
+    r = copy;
+    assert!(brief(&r.pick(&need(100), now)) == "go p1::a");
+}
+
+/// Usage: a full window counts as a rest.
+#[test]
+fn router_usage_a_full_window_counts_as_a_rest() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p", "m", 50, 100000, Limits { rpm: Some(2), rph: None, rpd: None, tpm: None, tpd: None }, true)]);
+    r.report_success("p::m", Usage { input: 10, output: 5 }, now);
+    now += 10000;
+    r.report_success("p::m", Usage { input: 10, output: 5 }, now);
+    assert!(rows(&r.usage(now)) == "p 2 2 2 30 50000 -");
+    assert!(brief(&r.pick(&need(100), now)) == "wait p::m 50000");
+    now += 50000;
+    assert!(rows(&r.usage(now)) == "p 1 2 2 30 0 -");
+    assert!(brief(&r.pick(&need(100), now)) == "go p::m");
+}
+
+// ---------- more of the router ----------
+
+/// smoke.test.ts, "router": limits, failover, a wait, a wrong key put right, and a
+/// snapshot that a second router takes over.
+#[test]
+fn router_smoke() {
+    let mut now: u64 = 1_800_000_000_000;
+    let mut r = Router::new();
+    let rph3 = Limits { rpm: None, rph: Some(3), rpd: None, tpm: None, tpd: None };
+    let rpm2 = Limits { rpm: Some(2), rph: None, rpd: None, tpm: None, tpd: None };
+    r.set_routes(&[
+        route("kilo", "auto", 80, 100000, rph3, true),
+        route("kilo", "flint", 70, 100000, rph3, true),
+        route("groq", "oss", 68, 100000, rpm2, true),
+        route("off", "x", 99, 100000, Limits::none(), false),
+    ]);
+    assert!(brief(&r.pick(&need(1000), now)) == "go kilo::auto");
+    assert!(brief(&r.pick(&need_of(1000, "", "groq::oss", &[]), now)) == "go groq::oss");
+    assert!(brief(&r.pick(&need_of(1000, "kilo::flint", "", &[]), now)) == "go kilo::flint");
+    assert!(r.report_failure("kilo::auto", ErrorClass::RateShort, None, now) == 15000);
+    assert!(brief(&r.pick(&need(1000), now)) == "go kilo::flint");
+    // 3 requests this hour on kilo: 1 refused and 2 answered
+    r.report_success("kilo::flint", Usage { input: 10, output: 5 }, now);
+    r.report_success("kilo::flint", Usage { input: 10, output: 5 }, now);
+    assert!(brief(&r.pick(&need(1000), now)) == "go groq::oss");
+    r.report_success("groq::oss", Usage { input: 1, output: 1 }, now);
+    r.report_success("groq::oss", Usage { input: 1, output: 1 }, now);
+    assert!(brief(&r.pick(&need(1000), now)) == "wait groq::oss 60000");
+    now += 60001;
+    assert!(brief(&r.pick(&need(1000), now)) == "go groq::oss");
+    assert!(r.report_failure("groq::oss", ErrorClass::Auth, None, now) == 31_536_000_000);
+    r.reset_provider("groq");
+    assert!(brief(&r.pick(&need(1000), now)) == "go groq::oss");
+    assert!(brief(&r.pick(&need(200000), now)) == "none This conversation is too long for the models that are set up.");
+    // a second router, with fewer routes, takes the snapshot over as it is
+    let before = stored(&r);
+    let mut r2 = Router::new();
+    r2.set_routes(&[route("kilo", "auto", 80, 100000, rph3, true), route("groq", "oss", 68, 100000, rpm2, true)]);
+    load(&mut r2, before.as_str());
+    assert!(stored(&r2) == before);
+    let usage = r.usage(now);
+    assert!(usage[0].provider == "kilo" && usage[0].hour == 3 && usage[0].tokens_day == 30);
+}
+
+/// What a provider has used never grows past 5,000 entries, and is gone after a day.
+#[test]
+fn router_keeps_at_most_5000_entries_for_a_provider() {
+    let mut now: u64 = T0;
+    let mut r = Router::new();
+    r.set_routes(&[route("p", "m", 50, 0, Limits::none(), true)]);
+    let mut i: usize = 0;
+    while i < 5200 {
+        now += 1;
+        if i % 2 == 0 {
+            r.report_success("p::m", Usage { input: 1, output: 1 }, now);
+        } else {
+            r.report_failure("p::m", ErrorClass::BadRequest, None, now);
+        }
+        i += 1;
+    }
+    let snapshot = r.snapshot();
+    assert!(snapshot.providers.len() == 1 && snapshot.providers[0].0 == "p");
+    assert!(snapshot.providers[0].1.times.len() == 5000);
+    assert!(snapshot.providers[0].1.tokens.len() <= 5000);
+    assert!(r.usage(now)[0].day == 5000);
+    now += 24 * 3600 * 1000;
+    assert!(r.usage(now)[0].day == 0);
+    assert!(r.snapshot().providers[0].1.times.len() == 0);
+}
+
+/// Restore skips what does not look right.
+#[test]
+fn router_restore_skips_what_does_not_look_right() {
+    let now: u64 = T0;
+    let junk: [&str; 7] = [
+        "null",
+        "7",
+        "\"x\"",
+        "{}",
+        "{\"v\":2,\"routes\":{},\"providers\":{}}",
+        "{\"v\":1}",
+        "{\"v\":1,\"routes\":{\"p::m\":{\"cooldownUntil\":\"soon\",\"fails\":1}},\"providers\":{\"p\":{\"cooldownUntil\":0,\"times\":\"no\",\"tokens\":[]}}}",
+    ];
+    let mut i: usize = 0;
+    while i < 7 {
+        let mut r = Router::new();
+        r.set_routes(&[route("p", "m", 50, 0, Limits::none(), true)]);
+        load(&mut r, junk[i]);
+        assert!(brief(&r.pick(&need(1), now)) == "go p::m");
+        i += 1;
+    }
+    // a rest of 5 s, and of the times and token counts only those that are numbers
+    let mut r = Router::new();
+    r.set_routes(&[route("p", "m", 50, 0, Limits::none(), true)]);
+    load(&mut r, "{\"v\":1,\"routes\":{\"p::m\":{\"cooldownUntil\":1728036005000,\"fails\":2}},\"providers\":{\"p\":{\"cooldownUntil\":0,\"times\":[1728036000000,\"x\"],\"tokens\":[[1728036000000,9],[1]]}}}");
+    assert!(brief(&r.pick(&need(1), now)) == "wait p::m 5000");
+    assert!(rows(&r.usage(now)) == "p 1 1 1 9 5000 -");
+}
+
+/// The provider id is what stands before the first "::" of a route key.
+#[test]
+fn provider_of_reads_the_provider_from_a_route_key() {
+    assert!(provider_of("groq::llama-3.3-70b") == "groq");
+    assert!(provider_of("openrouter::meta/llama::free") == "openrouter");
+    assert!(provider_of("plain") == "plain");
+}

@@ -1,0 +1,782 @@
+//! The /api endpoints of docs/BRIDGE_API.md that the native server has: project files
+//! (/api/fs/*) and the engine run natively (/api/engine/edit and /api/engine/search).
+//! It has no shell and no provider proxy.
+
+#![dialect(Rust)]
+
+use std::sync::Mutex;
+use std::time::Instant;
+
+use uc_json::Value;
+
+use crate::Config;
+use crate::files::{self, Kind, Refusal, Resolved};
+use crate::http::{self, Param, Reply};
+
+/// /api/fs/read and /api/engine/edit take files up to 5 MB.
+const MAX_READ_BYTES: usize = 5_242_880;
+/// /api/fs/tree and a search look at this many files at most.
+const MAX_TREE_FILES: usize = 20_000;
+/// A search skips files over 1 MB.
+const MAX_SEARCH_FILE_BYTES: usize = 1_048_576;
+/// A file with a NUL byte in its first 8,000 bytes is binary.
+const BINARY_PROBE_BYTES: usize = 8_000;
+/// How many matches a search gives when the request does not say, and at most.
+const DEFAULT_MATCHES: usize = 200;
+const MAX_MATCHES: usize = 5_000;
+/// A search stops after this long, or after reading this much, and says it was cut short.
+const SEARCH_SECONDS: u64 = 20;
+const MAX_SEARCH_BYTES: usize = 536_870_912;
+
+/// What a request asks for, by its method and path.
+#[derive(Clone, Copy)]
+pub enum Route {
+    Info,
+    List,
+    Tree,
+    Stat,
+    Read,
+    Write,
+    Mkdir,
+    Rename,
+    Remove,
+    Edit,
+    Search,
+    /// The Node bridge's /api/exec and /api/proxy, which this server does not have.
+    NodeOnly,
+    /// No endpoint has this method and path.
+    Unknown,
+}
+
+fn when(fits: bool, wanted: Route) -> Route {
+    if fits { wanted } else { Route::Unknown }
+}
+
+pub fn route(method: &str, path: &str) -> Route {
+    match path {
+        "/api/info" => when(method == "GET", Route::Info),
+        "/api/fs/list" => when(method == "GET", Route::List),
+        "/api/fs/tree" => when(method == "GET", Route::Tree),
+        "/api/fs/stat" => when(method == "GET", Route::Stat),
+        "/api/fs/read" => when(method == "GET", Route::Read),
+        "/api/fs/write" => when(method == "PUT", Route::Write),
+        "/api/fs/mkdir" => when(method == "POST", Route::Mkdir),
+        "/api/fs/rename" => when(method == "POST", Route::Rename),
+        "/api/fs/remove" => when(method == "DELETE", Route::Remove),
+        "/api/engine/edit" => when(method == "POST", Route::Edit),
+        "/api/engine/search" => when(method == "POST", Route::Search),
+        "/api/exec" => Route::NodeOnly,
+        "/api/proxy" => Route::NodeOnly,
+        _ => Route::Unknown,
+    }
+}
+
+/// Whether the endpoint reads a request body.
+pub fn takes_body(wanted: Route) -> bool {
+    match wanted {
+        Route::Write => true,
+        Route::Edit => true,
+        Route::Search => true,
+        _ => false,
+    }
+}
+
+/// Answers one request of the API. `body` is empty for an endpoint that takes none.
+pub fn answer(cfg: &Config, writes: &Mutex<u64>, wanted: Route, query: &str, body: &[u8]) -> Reply {
+    match wanted {
+        Route::Info => info(cfg),
+        Route::List => fs_list(cfg, query),
+        Route::Tree => fs_tree(cfg),
+        Route::Stat => fs_stat(cfg, query),
+        Route::Read => fs_read(cfg, query),
+        Route::Write => fs_write(cfg, writes, query, body),
+        Route::Mkdir => fs_mkdir(cfg, writes, query),
+        Route::Rename => fs_rename(cfg, writes, query),
+        Route::Remove => fs_remove(cfg, writes, query),
+        Route::Edit => engine_edit(cfg, writes, body),
+        Route::Search => engine_search(cfg, body),
+        Route::NodeOnly => node_only(),
+        Route::Unknown => unknown(),
+    }
+}
+
+// ---------- replies ----------
+
+/// The 405 for OPTIONS anywhere, and for anything but GET and HEAD on the page.
+pub fn wrong_method(on_api: bool) -> Reply {
+    let mut reply = http::error_reply("405 Method Not Allowed", "method", "This address does not take that method.");
+    reply.extra = if on_api { http::ALLOW_API } else { http::ALLOW_PAGE };
+    reply
+}
+
+pub fn node_only() -> Reply {
+    http::error_reply(
+        "404 Not Found",
+        "not_found",
+        "The native server has no shell and no provider proxy. Start the Node bridge (node tools/bridge.mjs) for those.",
+    )
+}
+
+pub fn unknown() -> Reply {
+    http::error_reply("404 Not Found", "not_found", "There is no such endpoint.")
+}
+
+fn ok() -> Reply {
+    http::json_reply("200 OK", String::from("{\"ok\":true}"))
+}
+
+fn bad(message: &str) -> Reply {
+    http::error_reply("400 Bad Request", "bad_request", message)
+}
+
+fn binary() -> Reply {
+    http::error_reply("400 Bad Request", "binary", "That file is not text, so it cannot be edited here.")
+}
+
+/// The reply for a refusal, with the status and code of the table in BRIDGE_API.md.
+fn refused(why: Refusal) -> Reply {
+    match why {
+        Refusal::BadPath => http::error_reply(
+            "400 Bad Request",
+            "bad_path",
+            "That path cannot be used. Give a path inside the project, without \"..\" that leaves it.",
+        ),
+        Refusal::Outside => http::error_reply(
+            "403 Forbidden",
+            "outside",
+            "That path goes through a symbolic link, which this server does not follow.",
+        ),
+        Refusal::NotFound => http::error_reply("404 Not Found", "not_found", "There is no such file or folder."),
+        Refusal::IsDir => http::error_reply("400 Bad Request", "is_dir", "That is a folder, not a file."),
+        Refusal::NotDir => http::error_reply("400 Bad Request", "not_dir", "That is not a folder."),
+        Refusal::NotFile => http::error_reply("400 Bad Request", "not_file", "That is not a regular file."),
+        Refusal::Exists => http::error_reply("409 Conflict", "exists", "Something with that name already exists."),
+        Refusal::TooLarge => http::error_reply("413 Payload Too Large", "too_large", "That file is larger than 5 MB."),
+        Refusal::Denied => http::error_reply(
+            "403 Forbidden",
+            "denied",
+            "The system refused. Check the permissions of the folder.",
+        ),
+        Refusal::PageFolder => http::error_reply(
+            "403 Forbidden",
+            "ui_folder",
+            "The folder that holds the page itself cannot be changed from the page.",
+        ),
+        Refusal::Io => http::error_reply(
+            "500 Internal Server Error",
+            "io",
+            "The file system reported an error. Check the disk and try again.",
+        ),
+    }
+}
+
+// ---------- small helpers ----------
+
+/// Appends `,"name":` (without the comma right after a '{').
+fn push_name(out: &mut String, name: &str) {
+    if !out.as_str().ends_with('{') {
+        out.push(',');
+    }
+    out.push('"');
+    out.push_str(name);
+    out.push_str("\":");
+}
+
+fn push_text(out: &mut String, name: &str, value: &str) {
+    push_name(out, name);
+    out.push('"');
+    out.push_str(&uc_json::escape(value));
+    out.push('"');
+}
+
+fn push_number(out: &mut String, name: &str, value: u64) {
+    push_name(out, name);
+    out.push_str(&value.to_string());
+}
+
+/// The project path that the query gives under `name`, joined to the root and checked.
+/// A value that is missing is the root, as an empty one is.
+fn target(cfg: &Config, query: &str, name: &str) -> Result<Resolved, Reply> {
+    let raw = match http::query_param(query, name) {
+        Param::Text(t) => t,
+        Param::Missing => String::new(),
+        Param::Bad => {
+            return Err(http::error_reply(
+                "400 Bad Request",
+                "bad_path",
+                "That path is not valid percent-encoded UTF-8.",
+            ));
+        }
+    };
+    match files::resolve(cfg.root.as_str(), raw.as_str()) {
+        Ok(found) => Ok(found),
+        Err(why) => Err(refused(why)),
+    }
+}
+
+/// Rule 11 of BRIDGE_API.md. The page is handed the token, so the calls that change files
+/// must not be able to rewrite the page. A path is off limits when it is the page folder,
+/// lies inside it, or is a folder that holds it. Upper and lower case count as the same.
+fn in_page_folder(cfg: &Config, at: &Resolved) -> bool {
+    let place = at.full.as_str().to_lowercase();
+    let mut k: usize = 0;
+    while k < cfg.page_spots.len() {
+        if files::touches(place.as_str(), cfg.page_spots[k].as_str()) {
+            return true;
+        }
+        k += 1;
+    }
+    false
+}
+
+/// As `target`, for a call that changes something: the page folder is refused.
+fn target_for_change(cfg: &Config, query: &str, name: &str) -> Result<Resolved, Reply> {
+    let at = match target(cfg, query, name) {
+        Ok(r) => r,
+        Err(reply) => return Err(reply),
+    };
+    if in_page_folder(cfg, &at) {
+        return Err(refused(Refusal::PageFolder));
+    }
+    Ok(at)
+}
+
+/// The request body as a JSON object.
+fn json_body(body: &[u8]) -> Result<Value, Reply> {
+    let text = match std::str::from_utf8(body) {
+        Ok(t) => t,
+        Err(_) => return Err(bad("The request body is not UTF-8.")),
+    };
+    let doc = match uc_json::parse(text) {
+        Ok(v) => v,
+        Err(_) => return Err(bad("The request body is not valid JSON.")),
+    };
+    if doc.as_obj().is_none() {
+        return Err(bad("The request body must be a JSON object."));
+    }
+    Ok(doc)
+}
+
+/// A field that must be there, as text.
+fn text_of<'a>(doc: &'a Value, name: &str) -> Result<&'a str, Reply> {
+    let found = match doc.get(name) {
+        Some(v) => v.as_str(),
+        None => None,
+    };
+    match found {
+        Some(t) => Ok(t),
+        None => {
+            let message = format!("The request needs \"{}\", as text.", name);
+            Err(bad(message.as_str()))
+        }
+    }
+}
+
+/// A field that may be left out or null, as text: then it is "".
+fn text_or_empty<'a>(doc: &'a Value, name: &str) -> Result<&'a str, Reply> {
+    match doc.get(name) {
+        Some(v) => {
+            if v.is_null() {
+                return Ok("");
+            }
+            match v.as_str() {
+                Some(t) => Ok(t),
+                None => {
+                    let message = format!("\"{}\" must be text.", name);
+                    Err(bad(message.as_str()))
+                }
+            }
+        }
+        None => Ok(""),
+    }
+}
+
+/// A field that may be left out or null, as true or false: then it is false.
+fn flag_of(doc: &Value, name: &str) -> Result<bool, Reply> {
+    match doc.get(name) {
+        Some(v) => {
+            if v.is_null() {
+                return Ok(false);
+            }
+            match v.as_bool() {
+                Some(b) => Ok(b),
+                None => {
+                    let message = format!("\"{}\" must be true or false.", name);
+                    Err(bad(message.as_str()))
+                }
+            }
+        }
+        None => Ok(false),
+    }
+}
+
+/// The name of the temporary file for the write with this number.
+fn temp_tag(cfg: &Config, turn: u64) -> String {
+    let mut tag = String::from(cfg.seed.as_str());
+    tag.push('-');
+    tag.push_str(&turn.to_string());
+    tag
+}
+
+// ---------- endpoints ----------
+
+fn info(cfg: &Config) -> Reply {
+    let mut out = String::from("{\"name\":\"unlimited-code\",\"api\":1,\"server\":\"rattle\",\"version\":\"0.1.0\"");
+    push_text(&mut out, "root", cfg.root_name.as_str());
+    out.push_str(",\"caps\":{\"write\":true,\"shell\":false,\"proxy\":false,\"engine\":true}}");
+    http::json_reply("200 OK", out)
+}
+
+/// GET /api/fs/list: folders first, then files, each by name. Ignored entries are listed
+/// too. Symbolic links and special files are left out, since the server will not open them.
+fn fs_list(cfg: &Config, query: &str) -> Reply {
+    let at = match target(cfg, query, "path") {
+        Ok(r) => r,
+        Err(reply) => return reply,
+    };
+    match files::stat(at.full.as_str()) {
+        Ok(found) => match found.kind {
+            Kind::Dir => {}
+            _ => return refused(Refusal::NotDir),
+        },
+        Err(why) => return refused(why),
+    }
+    let entries = match files::read_folder(at.full.as_str()) {
+        Ok(e) => e,
+        Err(why) => return refused(why),
+    };
+    let order = files::sorted_order(&entries);
+    let mut out = String::from("{\"entries\":[");
+    let mut count: usize = 0;
+    let mut k: usize = 0;
+    while k < order.len() {
+        let entry = &entries[order[k]];
+        k += 1;
+        if entry.is_dir {
+            if count > 0 {
+                out.push(',');
+            }
+            count += 1;
+            out.push('{');
+            push_text(&mut out, "name", entry.name.as_str());
+            out.push_str(",\"kind\":\"dir\"}");
+        }
+    }
+    k = 0;
+    while k < order.len() {
+        let entry = &entries[order[k]];
+        k += 1;
+        if !entry.is_dir {
+            if count > 0 {
+                out.push(',');
+            }
+            count += 1;
+            out.push('{');
+            push_text(&mut out, "name", entry.name.as_str());
+            out.push_str(",\"kind\":\"file\"");
+            push_number(&mut out, "size", entry.size);
+            push_number(&mut out, "mtime", entry.mtime);
+            out.push('}');
+        }
+    }
+    out.push_str("]}");
+    http::json_reply("200 OK", out)
+}
+
+/// GET /api/fs/tree: every file outside the ignore rules, by path, at most 20,000.
+fn fs_tree(cfg: &Config) -> Reply {
+    let found = files::walk(cfg.root.as_str(), MAX_TREE_FILES);
+    let mut out = String::from("{\"files\":[");
+    let mut k: usize = 0;
+    while k < found.order.len() {
+        let file = &found.files[found.order[k]];
+        if k > 0 {
+            out.push(',');
+        }
+        k += 1;
+        out.push('{');
+        push_text(&mut out, "path", file.name.as_str());
+        push_number(&mut out, "size", file.size);
+        push_number(&mut out, "mtime", file.mtime);
+        out.push('}');
+    }
+    out.push_str("],\"truncated\":");
+    out.push_str(if found.truncated { "true" } else { "false" });
+    out.push('}');
+    http::json_reply("200 OK", out)
+}
+
+/// GET /api/fs/stat: a folder is {"kind":"dir"}; anything else is a file with its size
+/// and time.
+fn fs_stat(cfg: &Config, query: &str) -> Reply {
+    let at = match target(cfg, query, "path") {
+        Ok(r) => r,
+        Err(reply) => return reply,
+    };
+    let found = match files::stat(at.full.as_str()) {
+        Ok(i) => i,
+        Err(why) => return refused(why),
+    };
+    match found.kind {
+        Kind::Dir => http::json_reply("200 OK", String::from("{\"kind\":\"dir\"}")),
+        _ => {
+            let mut out = String::from("{\"kind\":\"file\"");
+            push_number(&mut out, "size", found.size);
+            push_number(&mut out, "mtime", found.mtime);
+            out.push('}');
+            http::json_reply("200 OK", out)
+        }
+    }
+}
+
+/// GET /api/fs/read: the raw bytes of a file of at most 5 MB.
+fn fs_read(cfg: &Config, query: &str) -> Reply {
+    let at = match target(cfg, query, "path") {
+        Ok(r) => r,
+        Err(reply) => return reply,
+    };
+    let found = match files::stat(at.full.as_str()) {
+        Ok(i) => i,
+        Err(why) => return refused(why),
+    };
+    match found.kind {
+        Kind::Dir => return refused(Refusal::IsDir),
+        // A pipe or a device would never finish.
+        Kind::Other => return refused(Refusal::NotFile),
+        Kind::File => {}
+    }
+    if found.size > MAX_READ_BYTES as u64 {
+        return refused(Refusal::TooLarge);
+    }
+    match files::read_capped(at.full.as_str(), MAX_READ_BYTES) {
+        Ok(bytes) => Reply {
+            status: "200 OK",
+            content_type: "application/octet-stream",
+            extra: http::NO_STORE,
+            body: bytes,
+        },
+        Err(why) => refused(why),
+    }
+}
+
+/// PUT /api/fs/write: makes the parent folders, then replaces the file in one step.
+fn fs_write(cfg: &Config, writes: &Mutex<u64>, query: &str, body: &[u8]) -> Reply {
+    let at = match target_for_change(cfg, query, "path") {
+        Ok(r) => r,
+        Err(reply) => return reply,
+    };
+    if at.rel.len() == 0 {
+        return refused(Refusal::IsDir);
+    }
+    // One change at a time: the lock is held until this function returns.
+    let mut turn = writes.lock().unwrap();
+    *turn = (*turn).wrapping_add(1);
+    let tag = temp_tag(cfg, *turn);
+    match files::stat(at.full.as_str()) {
+        Ok(found) => match found.kind {
+            Kind::Dir => return refused(Refusal::IsDir),
+            _ => {}
+        },
+        Err(Refusal::NotFound) => {}
+        Err(why) => return refused(why),
+    }
+    if files::parent_is_not_folder(cfg.root.as_str(), at.rel.as_str()) {
+        return refused(Refusal::NotDir);
+    }
+    if let Err(e) = std::fs::create_dir_all(files::parent_of(at.full.as_str())) {
+        return refused(files::refusal_of(e.kind()));
+    }
+    match files::atomic_write(at.full.as_str(), body, tag.as_str()) {
+        Ok(_) => ok(),
+        Err(why) => refused(why),
+    }
+}
+
+/// POST /api/fs/mkdir: fine if the folder is already there.
+fn fs_mkdir(cfg: &Config, writes: &Mutex<u64>, query: &str) -> Reply {
+    let at = match target_for_change(cfg, query, "path") {
+        Ok(r) => r,
+        Err(reply) => return reply,
+    };
+    let _turn = writes.lock().unwrap();
+    match files::stat(at.full.as_str()) {
+        Ok(found) => match found.kind {
+            Kind::Dir => return ok(),
+            _ => return refused(Refusal::Exists),
+        },
+        Err(Refusal::NotFound) => {}
+        Err(why) => return refused(why),
+    }
+    if files::parent_is_not_folder(cfg.root.as_str(), at.rel.as_str()) {
+        return refused(Refusal::NotDir);
+    }
+    match std::fs::create_dir_all(at.full.as_str()) {
+        Ok(_) => ok(),
+        Err(e) => refused(files::refusal_of(e.kind())),
+    }
+}
+
+/// POST /api/fs/rename: refuses to replace anything, and makes the folders of the target.
+fn fs_rename(cfg: &Config, writes: &Mutex<u64>, query: &str) -> Reply {
+    let from = match target_for_change(cfg, query, "from") {
+        Ok(r) => r,
+        Err(reply) => return reply,
+    };
+    let to = match target_for_change(cfg, query, "to") {
+        Ok(r) => r,
+        Err(reply) => return reply,
+    };
+    if from.rel.len() == 0 || to.rel.len() == 0 {
+        return http::error_reply("403 Forbidden", "denied", "The project folder itself cannot be renamed or replaced.");
+    }
+    if files::is_under(to.rel.as_str(), from.rel.as_str()) {
+        return http::error_reply("400 Bad Request", "bad_path", "A folder cannot be moved into itself.");
+    }
+    let _turn = writes.lock().unwrap();
+    if let Err(why) = files::stat(from.full.as_str()) {
+        return refused(why);
+    }
+    match files::stat(to.full.as_str()) {
+        Ok(_) => return refused(Refusal::Exists),
+        Err(Refusal::NotFound) => {}
+        Err(why) => return refused(why),
+    }
+    if files::parent_is_not_folder(cfg.root.as_str(), to.rel.as_str()) {
+        return refused(Refusal::NotDir);
+    }
+    if let Err(e) = std::fs::create_dir_all(files::parent_of(to.full.as_str())) {
+        return refused(files::refusal_of(e.kind()));
+    }
+    match std::fs::rename(from.full.as_str(), to.full.as_str()) {
+        Ok(_) => ok(),
+        Err(e) => refused(files::refusal_of(e.kind())),
+    }
+}
+
+/// DELETE /api/fs/remove: a file, or a folder with everything in it. Never the root.
+fn fs_remove(cfg: &Config, writes: &Mutex<u64>, query: &str) -> Reply {
+    let at = match target_for_change(cfg, query, "path") {
+        Ok(r) => r,
+        Err(reply) => return reply,
+    };
+    if at.rel.len() == 0 {
+        return http::error_reply("403 Forbidden", "denied", "The project folder itself cannot be removed.");
+    }
+    let _turn = writes.lock().unwrap();
+    let found = match files::stat(at.full.as_str()) {
+        Ok(i) => i,
+        Err(why) => return refused(why),
+    };
+    let done = match found.kind {
+        Kind::Dir => std::fs::remove_dir_all(at.full.as_str()),
+        _ => std::fs::remove_file(at.full.as_str()),
+    };
+    match done {
+        Ok(_) => ok(),
+        Err(e) => refused(files::refusal_of(e.kind())),
+    }
+}
+
+/// POST /api/engine/edit: applies the engine's edit to the file on disk and writes it.
+/// An edit that the engine turns down is not an error of the call: it is answered with
+/// 200 and {"ok":false,...}, so the model can read why.
+fn engine_edit(cfg: &Config, writes: &Mutex<u64>, body: &[u8]) -> Reply {
+    let doc = match json_body(body) {
+        Ok(v) => v,
+        Err(reply) => return reply,
+    };
+    let path = match text_of(&doc, "path") {
+        Ok(t) => t,
+        Err(reply) => return reply,
+    };
+    let old_text = match text_of(&doc, "old") {
+        Ok(t) => t,
+        Err(reply) => return reply,
+    };
+    let new_text = match text_of(&doc, "new") {
+        Ok(t) => t,
+        Err(reply) => return reply,
+    };
+    let replace_all = match flag_of(&doc, "replaceAll") {
+        Ok(b) => b,
+        Err(reply) => return reply,
+    };
+    let at = match files::resolve(cfg.root.as_str(), path) {
+        Ok(r) => r,
+        Err(why) => return refused(why),
+    };
+    if in_page_folder(cfg, &at) {
+        return refused(Refusal::PageFolder);
+    }
+    if at.rel.len() == 0 {
+        return refused(Refusal::IsDir);
+    }
+    // Reading, editing and writing happen under the lock, so two edits cannot cross.
+    let mut turn = writes.lock().unwrap();
+    *turn = (*turn).wrapping_add(1);
+    let tag = temp_tag(cfg, *turn);
+    let found = match files::stat(at.full.as_str()) {
+        Ok(i) => i,
+        Err(why) => return refused(why),
+    };
+    match found.kind {
+        Kind::Dir => return refused(Refusal::IsDir),
+        Kind::Other => return refused(Refusal::NotFile),
+        Kind::File => {}
+    }
+    let bytes = match files::read_capped(at.full.as_str(), MAX_READ_BYTES) {
+        Ok(b) => b,
+        Err(why) => return refused(why),
+    };
+    if uc_paths::looks_binary(files::head_of(bytes.as_slice(), BINARY_PROBE_BYTES)) {
+        return binary();
+    }
+    let before = match String::from_utf8(bytes) {
+        Ok(t) => t,
+        Err(_) => return binary(),
+    };
+    match uc_edit::apply_edit(before.as_str(), old_text, new_text, replace_all) {
+        Ok(done) => {
+            if let Err(why) = files::atomic_write(at.full.as_str(), done.text.as_bytes(), tag.as_str()) {
+                return refused(why);
+            }
+            let mut out = String::from("{\"ok\":true");
+            push_number(&mut out, "count", done.count as u64);
+            push_text(&mut out, "mode", done.mode.as_str());
+            push_number(&mut out, "firstLine", done.first_line as u64);
+            push_text(&mut out, "before", before.as_str());
+            push_text(&mut out, "after", done.text.as_str());
+            out.push('}');
+            http::json_reply("200 OK", out)
+        }
+        Err(e) => {
+            let mut out = String::from("{\"ok\":false");
+            push_text(&mut out, "code", e.code.as_str());
+            push_text(&mut out, "message", e.message.as_str());
+            if e.matches > 0 {
+                push_number(&mut out, "matches", e.matches as u64);
+            }
+            match &e.hint {
+                Some(hint) => {
+                    out.push_str(",\"hint\":{");
+                    push_number(&mut out, "line", hint.line as u64);
+                    push_text(&mut out, "text", hint.text.as_str());
+                    out.push('}');
+                }
+                None => {}
+            }
+            out.push('}');
+            http::json_reply("200 OK", out)
+        }
+    }
+}
+
+/// POST /api/engine/search: a literal search of the project's text files. The engine's
+/// Rattle port has no regular expressions, so when the request asks for one the answer
+/// says "regex":false and the page knows the text was searched for as it is.
+fn engine_search(cfg: &Config, body: &[u8]) -> Reply {
+    let doc = match json_body(body) {
+        Ok(v) => v,
+        Err(reply) => return reply,
+    };
+    let query = match text_of(&doc, "query") {
+        Ok(t) => t,
+        Err(reply) => return reply,
+    };
+    if query.len() == 0 {
+        return bad("The search text is empty.");
+    }
+    let asked_regex = match flag_of(&doc, "regex") {
+        Ok(b) => b,
+        Err(reply) => return reply,
+    };
+    let case_sensitive = match flag_of(&doc, "caseSensitive") {
+        Ok(b) => b,
+        Err(reply) => return reply,
+    };
+    let include = match text_or_empty(&doc, "include") {
+        Ok(t) => t,
+        Err(reply) => return reply,
+    };
+    // The glob comes from the request. The engine's matcher sets aside memory by its
+    // length and expands its {a,b} groups, so a long or many-armed one is turned down.
+    if !files::pattern_is_safe(include) {
+        return bad("\"include\" may have at most 200 characters and 8 {a,b} groups that stand for at most 64 patterns.");
+    }
+    let asked = match doc.get("max") {
+        Some(v) => {
+            if v.is_null() {
+                DEFAULT_MATCHES
+            } else {
+                match v.as_usize() {
+                    Some(n) => n,
+                    None => return bad("\"max\" must be a whole number."),
+                }
+            }
+        }
+        None => DEFAULT_MATCHES,
+    };
+    let max = if asked < 1 { 1 } else if asked > MAX_MATCHES { MAX_MATCHES } else { asked };
+
+    let started = Instant::now();
+    let found = files::walk(cfg.root.as_str(), MAX_TREE_FILES);
+    let mut truncated = found.truncated;
+    let mut out = String::from("{\"matches\":[");
+    let mut count: usize = 0;
+    let mut scanned: usize = 0;
+    let mut k: usize = 0;
+    while k < found.order.len() {
+        if started.elapsed().as_secs() >= SEARCH_SECONDS || scanned > MAX_SEARCH_BYTES {
+            truncated = true;
+            break;
+        }
+        let file = &found.files[found.order[k]];
+        k += 1;
+        if file.size > MAX_SEARCH_FILE_BYTES as u64 {
+            continue;
+        }
+        if include.len() > 0 && !uc_paths::glob_match(include, file.name.as_str()) {
+            continue;
+        }
+        let full = files::join_root(cfg.root.as_str(), file.name.as_str());
+        let bytes = match files::read_capped(full.as_str(), MAX_SEARCH_FILE_BYTES) {
+            Ok(b) => b,
+            Err(_) => continue,
+        };
+        scanned += bytes.len();
+        if uc_paths::looks_binary(files::head_of(bytes.as_slice(), BINARY_PROBE_BYTES)) {
+            continue;
+        }
+        let text = String::from_utf8_lossy(bytes.as_slice()).into_owned();
+        // One more than there is room for, to learn whether this file has more.
+        let room = max - count;
+        let hits = uc_paths::grep_text(text.as_str(), query, case_sensitive, room + 1);
+        let mut h: usize = 0;
+        while h < hits.len() && h < room {
+            if count > 0 {
+                out.push(',');
+            }
+            count += 1;
+            out.push('{');
+            push_text(&mut out, "path", file.name.as_str());
+            push_number(&mut out, "line", hits[h].line as u64);
+            push_text(&mut out, "text", hits[h].text.as_str());
+            out.push('}');
+            h += 1;
+        }
+        if count >= max {
+            // Cut short if this file had more, or if files are left that were not read.
+            if hits.len() > room || k < found.order.len() {
+                truncated = true;
+            }
+            break;
+        }
+    }
+    out.push_str("],\"truncated\":");
+    out.push_str(if truncated { "true" } else { "false" });
+    if asked_regex {
+        out.push_str(",\"regex\":false");
+    }
+    out.push('}');
+    http::json_reply("200 OK", out)
+}

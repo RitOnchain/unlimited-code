@@ -1,0 +1,286 @@
+//! Token estimates and context budgeting for Unlimited Code. ENGINE.md section 9.
+//! Built by @RitOnchain (https://x.com/RitOnchain).
+//!
+//! This is a line-for-line port of web/src/engine/context.ts. Both engines follow
+//! docs/ENGINE.md and pass the cases of web/tests/vectors.
+//!
+//! The fractions (85%, 60%, 35%) are worked out in `f64`, as the page works them out, so
+//! both engines round the same way.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use uc_edit::{char_len, join_lines, split_lines};
+use uc_json::stringify;
+use uc_types::{ChatMessage, Limits};
+
+/// A cheap, steady estimate: four ASCII characters to a token, one token for every other
+/// character. A little pessimistic on purpose, so a request that we think fits does fit.
+pub fn estimate_tokens(text: &str) -> usize {
+    let b = text.as_bytes();
+    let mut ascii: usize = 0;
+    let mut other: usize = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] < 128 {
+            ascii += 1;
+        } else if (b[i] & 0xC0) != 0x80 {
+            // the first byte of a longer character; the bytes after it are not counted
+            other += 1;
+        }
+        i += 1;
+    }
+    (ascii + 3) / 4 + other
+}
+
+/// Tokens one message costs in a request: its text, its tool calls, and a few for the
+/// wrapping.
+pub fn message_tokens(message: &ChatMessage) -> usize {
+    let mut n = estimate_tokens(message.content()) + 4;
+    match message {
+        ChatMessage::Assistant { tool_calls, .. } => {
+            let mut i: usize = 0;
+            while i < tool_calls.len() {
+                let call = &tool_calls[i];
+                let args = stringify(&call.args);
+                n += estimate_tokens(call.name.as_str()) + estimate_tokens(args.as_str());
+                i += 1;
+            }
+        }
+        _ => {}
+    }
+    n
+}
+
+/// The whole part of `tokens * fraction`, in `f64` like the page's Math.floor.
+fn part_of(tokens: usize, fraction: f64) -> usize {
+    ((tokens as f64) * fraction).floor() as usize
+}
+
+/// How many input tokens a route can take: what its window leaves after the reply, and
+/// what its per-minute limit allows. `context` and `max_output` are 0 when not known.
+pub fn input_budget(context: usize, max_output: usize, limits: &Limits) -> usize {
+    let mut by_window: usize = 60000;
+    if context > 0 {
+        let wanted = if max_output > 0 { max_output } else { 8192 };
+        let quarter = context / 4;
+        let reply = if wanted < quarter { wanted } else { quarter };
+        // a window too small for the reply and the margin leaves nothing; the floor of
+        // 2000 below then decides
+        by_window = if context > reply + 1024 { context - reply - 1024 } else { 0 };
+    }
+    let mut budget = if by_window < 400000 { by_window } else { 400000 };
+    // a limit of 0 counts as not known, as in the page
+    if let Some(tpm) = limits.tpm {
+        if tpm > 0 {
+            let by_rate = part_of(tpm, 0.85);
+            if by_rate < budget {
+                budget = by_rate;
+            }
+        }
+    }
+    if budget < 2000 { 2000 } else { budget }
+}
+
+/// The index after the longest start of `text` that costs at most `budget` tokens. A
+/// character is never cut.
+fn prefix_within(text: &str, budget: usize) -> usize {
+    let b = text.as_bytes();
+    let mut ascii: usize = 0;
+    let mut other: usize = 0;
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] < 128 {
+            ascii += 1;
+        } else {
+            other += 1;
+        }
+        if (ascii + 3) / 4 + other > budget {
+            break;
+        }
+        i += char_len(b[i]);
+    }
+    if i > b.len() { b.len() } else { i }
+}
+
+/// The index where the longest end of `text` that costs at most `budget` tokens starts.
+fn suffix_within(text: &str, budget: usize) -> usize {
+    let b = text.as_bytes();
+    let mut ascii: usize = 0;
+    let mut other: usize = 0;
+    let mut i: usize = b.len();
+    while i > 0 {
+        // step back to the first byte of the character that ends here
+        let mut at: usize = i - 1;
+        while at > 0 && (b[at] & 0xC0) == 0x80 {
+            at -= 1;
+        }
+        if b[at] < 128 {
+            ascii += 1;
+        } else {
+            other += 1;
+        }
+        if (ascii + 3) / 4 + other > budget {
+            break;
+        }
+        i = at;
+    }
+    i
+}
+
+/// How many characters lie between two indexes. Both are places between characters, so
+/// every byte that starts a character is one of them.
+fn count_chars(text: &str, from: usize, to: usize) -> usize {
+    let b = text.as_bytes();
+    let mut n: usize = 0;
+    let mut i: usize = from;
+    while i < to && i < b.len() {
+        if (b[i] & 0xC0) != 0x80 {
+            n += 1;
+        }
+        i += 1;
+    }
+    n
+}
+
+/// Cuts the middle out of a long text so it fits `max_tokens`: keeps whole lines from the
+/// start (60% of the budget) and from the end (35%), with a line between them that says
+/// how much is gone.
+pub fn truncate_middle(text: &str, max_tokens: usize) -> String {
+    if estimate_tokens(text) <= max_tokens {
+        return String::from(text);
+    }
+    let lines = split_lines(text);
+    let head_budget = part_of(max_tokens, 0.6);
+    let tail_budget = part_of(max_tokens, 0.35);
+
+    let mut head: usize = 0;
+    let mut used: usize = 0;
+    while head < lines.len() {
+        let cost = estimate_tokens(lines[head].as_str()) + 1;
+        if used + cost > head_budget {
+            break;
+        }
+        used += cost;
+        head += 1;
+    }
+    let mut tail: usize = 0;
+    used = 0;
+    while tail < lines.len() - head {
+        let cost = estimate_tokens(lines[lines.len() - 1 - tail].as_str()) + 1;
+        if used + cost > tail_budget {
+            break;
+        }
+        used += cost;
+        tail += 1;
+    }
+
+    if head == 0 && tail == 0 {
+        // one enormous line: cut by characters, as many as each share of the budget pays for
+        let head_end = prefix_within(text, head_budget);
+        let suffix_start = suffix_within(text, tail_budget);
+        let tail_start = if suffix_start > head_end { suffix_start } else { head_end };
+        let gone = count_chars(text, head_end, tail_start);
+        if gone == 0 {
+            return String::from(text);
+        }
+        let mut out = String::from(&text[..head_end]);
+        out.push_str(&format!("\n[... {} characters omitted ...]\n", gone));
+        out.push_str(&text[tail_start..]);
+        return out;
+    }
+    if lines.len() <= head + tail {
+        return String::from(text);
+    }
+    let gone = lines.len() - head - tail;
+    let start = join_lines(&lines[..head]);
+    let end = join_lines(&lines[lines.len() - tail..]);
+    let mark = format!("[... {} lines omitted ...]", gone);
+    let mut out = String::new();
+    if head == 0 {
+        out.push_str(mark.as_str());
+        out.push('\n');
+        out.push_str(end.as_str());
+        return out;
+    }
+    if tail == 0 {
+        out.push_str(start.as_str());
+        out.push('\n');
+        out.push_str(mark.as_str());
+        return out;
+    }
+    out.push_str(start.as_str());
+    out.push('\n');
+    out.push_str(mark.as_str());
+    out.push('\n');
+    out.push_str(end.as_str());
+    out
+}
+
+#[derive(Copy, Clone)]
+pub struct ContextPlan {
+    /// tool results before this message index are replaced by a one-line stub (0: none)
+    pub stub_before: usize,
+    /// messages 1 up to this index are replaced by a summary (0: none)
+    pub summarize_before: usize,
+}
+
+/// What a summary costs, roughly.
+const SUMMARY_TOKENS: usize = 300;
+
+/// How many of the newest messages keep their tool results, when the caller has no wish.
+pub const DEFAULT_KEEP_RECENT: usize = 6;
+/// What a stubbed tool result costs, when the caller has no wish.
+pub const DEFAULT_STUB_SIZE: usize = 12;
+
+/// Decides how to make a conversation fit.
+/// `sizes[i]` is the token size of message i; message 0 is the system prompt.
+/// `tool_result[i]` says which messages are tool output: those are the cheapest thing to
+/// drop, so old ones are stubbed first. Only when that is not enough is the older part
+/// summarized, leaving the newest messages that fit in 60% of the budget.
+pub fn plan_context(sizes: &[usize], budget: usize, keep_recent: usize, tool_result: &[bool], stub_size: usize) -> ContextPlan {
+    let n = sizes.len();
+    let mut total: usize = 0;
+    let mut i: usize = 0;
+    while i < n {
+        total += sizes[i];
+        i += 1;
+    }
+    if total <= budget || n <= 1 {
+        return ContextPlan { stub_before: 0, summarize_before: 0 };
+    }
+
+    let stub_before = if n > keep_recent + 1 { n - keep_recent } else { 1 };
+    let mut eff: Vec<usize> = Vec::with_capacity(n);
+    let mut stubbed: usize = 0;
+    i = 0;
+    while i < n {
+        let is_tool = i < tool_result.len() && tool_result[i];
+        let size = if i < stub_before && is_tool && sizes[i] > stub_size { stub_size } else { sizes[i] };
+        eff.push(size);
+        stubbed += size;
+        i += 1;
+    }
+    if stubbed <= budget {
+        return ContextPlan { stub_before, summarize_before: 0 };
+    }
+
+    let target = part_of(budget, 0.6);
+    // from[k] = tokens of messages k..n-1 after stubbing
+    let mut suffix: usize = 0;
+    let mut from: Vec<usize> = vec![0; n + 1];
+    let mut k: usize = n;
+    while k > 0 {
+        k -= 1;
+        suffix += eff[k];
+        from[k] = suffix;
+    }
+    k = 1;
+    while k < n {
+        if sizes[0] + SUMMARY_TOKENS + from[k] <= target {
+            return ContextPlan { stub_before, summarize_before: k };
+        }
+        k += 1;
+    }
+    ContextPlan { stub_before, summarize_before: n - 1 }
+}

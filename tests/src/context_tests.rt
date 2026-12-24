@@ -1,0 +1,316 @@
+//! Tests for crates/context: token estimates and context budgeting.
+//!
+//! The cases are those of web/tests/vectors/context.json and of
+//! web/src/engine/smoke.test.ts, written out by hand, in the same order and under the same
+//! names.
+
+#![dialect(Rust)]
+
+use uc_context::{DEFAULT_KEEP_RECENT, DEFAULT_STUB_SIZE, estimate_tokens, input_budget, message_tokens, plan_context, truncate_middle};
+use uc_json::Value;
+use uc_types::{ChatMessage, Limits, ToolCall};
+
+/// `unit`, `times` times over.
+fn rep(unit: &str, times: usize) -> String {
+    let mut out = String::new();
+    let mut i: usize = 0;
+    while i < times {
+        out.push_str(unit);
+        i += 1;
+    }
+    out
+}
+
+/// The lines `prefix` and a number, from `from` up to and with `to`, with a newline
+/// between each two.
+fn numbered(prefix: &str, from: usize, to: usize) -> String {
+    let mut out = String::new();
+    let mut n: usize = from;
+    while n <= to {
+        if n > from {
+            out.push('\n');
+        }
+        out.push_str(&format!("{}{}", prefix, n));
+        n += 1;
+    }
+    out
+}
+
+/// The limits of a route that only says how many tokens a minute it takes.
+fn tpm(tokens: usize) -> Limits {
+    let mut limits = Limits::none();
+    limits.tpm = Some(tokens);
+    limits
+}
+
+/// A tool call whose arguments are given as JSON text.
+fn call(id: &str, name: &str, arguments: &str) -> ToolCall {
+    let args: Value = match uc_json::parse(arguments) {
+        Ok(v) => v,
+        Err(_) => panic!("the arguments should parse"),
+    };
+    ToolCall { id: String::from(id), name: String::from(name), args }
+}
+
+/// Does the plan stub the tool results before `stub_before` and summarize the messages
+/// before `summarize_before`?
+fn plans(sizes: &[usize], budget: usize, keep_recent: usize, tool_result: &[bool], stub_size: usize, stub_before: usize, summarize_before: usize) -> bool {
+    let plan = plan_context(sizes, budget, keep_recent, tool_result, stub_size);
+    plan.stub_before == stub_before && plan.summarize_before == summarize_before
+}
+
+// ---------- smoke.test.ts ----------
+
+#[test]
+fn smoke_context() {
+    assert_eq!(estimate_tokens("abcdefgh"), 2);
+    assert_eq!(estimate_tokens("\u{65e5}\u{672c}\u{8a9e}"), 3);
+    assert_eq!(estimate_tokens("\u{1f600}"), 1);
+    assert_eq!(input_budget(131072, 32768, &tpm(8000)), 6800);
+    let long = numbered("line number ", 0, 399);
+    let cut = truncate_middle(long.as_str(), 300);
+    let mut want = numbered("line number ", 0, 35);
+    want.push_str("\n[... 343 lines omitted ...]\n");
+    want.push_str(&numbered("line number ", 379, 399));
+    assert!(cut.as_str() == want.as_str());
+    assert!(estimate_tokens(cut.as_str()) <= 320);
+    assert!(plans(&[500usize, 100, 4000, 100, 4000, 100, 100, 100, 100, 100], 6000, 6, &[false, false, true, false, true, false, false, false, false, false], DEFAULT_STUB_SIZE, 4, 0));
+}
+
+// ---------- context.json ----------
+
+#[test]
+fn estimates_tokens() {
+    // empty
+    assert_eq!(estimate_tokens(""), 0);
+    // one ASCII character
+    assert_eq!(estimate_tokens("a"), 1);
+    // four ASCII characters are one token
+    assert_eq!(estimate_tokens("abcd"), 1);
+    // five ASCII characters are two tokens
+    assert_eq!(estimate_tokens("abcde"), 2);
+    // a short sentence
+    assert_eq!(estimate_tokens("hello world"), 3);
+    // blanks and line breaks count like letters
+    assert_eq!(estimate_tokens("\n\t \r"), 1);
+    // one CJK character is one token
+    assert_eq!(estimate_tokens("\u{5024}"), 1);
+    // three CJK characters
+    assert_eq!(estimate_tokens("\u{65e5}\u{672c}\u{8a9e}"), 3);
+    // ASCII and an accented letter
+    assert_eq!(estimate_tokens("a\u{e9}"), 2);
+    // an emoji outside the BMP is one character
+    assert_eq!(estimate_tokens("\u{1f680}"), 1);
+    // an emoji family joined with ZWJ is five characters
+    assert_eq!(estimate_tokens("\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}"), 5);
+    // a letter with a combining mark
+    assert_eq!(estimate_tokens("e\u{301}"), 2);
+    // mixed text
+    assert_eq!(estimate_tokens("abc\u{5024}def\u{1f680}g"), 4);
+    // 400 ASCII characters
+    let mut t1 = String::new();
+    t1.push_str(&rep("a", 400));
+    assert_eq!(estimate_tokens(t1.as_str()), 100);
+    // 401 ASCII characters
+    let mut t2 = String::new();
+    t2.push_str(&rep("a", 401));
+    assert_eq!(estimate_tokens(t2.as_str()), 101);
+}
+
+#[test]
+fn estimates_long_texts() {
+    // repeat: 1 MB of ASCII
+    assert_eq!(estimate_tokens(rep("abcdefgh", 131072).as_str()), 262144);
+    // repeat: 1,000 CJK characters
+    assert_eq!(estimate_tokens(rep("\u{5024}", 1000).as_str()), 1000);
+    // repeat: mixed units
+    assert_eq!(estimate_tokens(rep("ab\u{1f680}", 1000).as_str()), 1500);
+}
+
+#[test]
+fn message_tokens_count_the_tool_calls() {
+    // user message
+    let m1 = ChatMessage::User { content: String::from("hello world") };
+    assert_eq!(message_tokens(&m1), 7);
+    // empty system message
+    let m2 = ChatMessage::System { content: String::from("") };
+    assert_eq!(message_tokens(&m2), 4);
+    // assistant text
+    let m3 = ChatMessage::Assistant { content: String::from("abcd"), tool_calls: Vec::new() };
+    assert_eq!(message_tokens(&m3), 5);
+    // assistant with one tool call
+    let m4 = ChatMessage::Assistant { content: String::from("ok"), tool_calls: vec![call("c1", "read_file", "{\"path\":\"a.ts\"}")] };
+    assert_eq!(message_tokens(&m4), 12);
+    // assistant with two tool calls
+    let m5 = ChatMessage::Assistant { content: String::from(""), tool_calls: vec![call("c1", "read_file", "{\"path\":\"a.ts\"}"), call("c2", "grep", "{\"q\":\"\u{5024}\"}")] };
+    assert_eq!(message_tokens(&m5), 15);
+    // assistant with an empty list of tool calls
+    let m6 = ChatMessage::Assistant { content: String::from("abcd"), tool_calls: Vec::new() };
+    assert_eq!(message_tokens(&m6), 5);
+    // tool result: only the content counts
+    let m7 = ChatMessage::Tool { call_id: String::from("c1"), name: String::from("read_file"), content: String::from("12345678"), is_error: false };
+    assert_eq!(message_tokens(&m7), 6);
+}
+
+#[test]
+fn input_budgets() {
+    // unknown window
+    assert_eq!(input_budget(0, 0, &Limits::none()), 60000);
+    // small window: the reply takes a quarter at most
+    assert_eq!(input_budget(8192, 4096, &Limits::none()), 5120);
+    // large window, known reply size
+    assert_eq!(input_budget(131072, 8192, &Limits::none()), 121856);
+    // large window, unknown reply size counts as 8192
+    assert_eq!(input_budget(131072, 0, &Limits::none()), 121856);
+    // a small reply size leaves more room
+    assert_eq!(input_budget(32768, 1024, &Limits::none()), 30720);
+    // window of 4096
+    assert_eq!(input_budget(4096, 0, &Limits::none()), 2048);
+    // a quarter of the window is rounded down
+    assert_eq!(input_budget(4097, 0, &Limits::none()), 2049);
+    // never under 2000
+    assert_eq!(input_budget(2048, 0, &Limits::none()), 2000);
+    // never over 400000
+    assert_eq!(input_budget(1000000, 8192, &Limits::none()), 400000);
+    // a per-minute token limit caps it at 85%
+    assert_eq!(input_budget(131072, 8192, &tpm(6000)), 5100);
+    // a small per-minute limit still gives 2000
+    assert_eq!(input_budget(131072, 8192, &tpm(1000)), 2000);
+    // a per-minute limit of 0 is no limit
+    assert_eq!(input_budget(131072, 8192, &tpm(0)), 121856);
+    // a large per-minute limit does not matter
+    assert_eq!(input_budget(131072, 8192, &tpm(1000000)), 121856);
+    // unknown window with a per-minute limit
+    assert_eq!(input_budget(0, 0, &tpm(30000)), 25500);
+    // 85% is rounded down
+    assert_eq!(input_budget(131072, 8192, &tpm(7001)), 5950);
+    // a large reply size and a per-minute limit
+    assert_eq!(input_budget(131072, 32768, &tpm(8000)), 6800);
+    // other limits do not matter
+    assert_eq!(input_budget(8192, 4096, &Limits { rpm: Some(30), rph: None, rpd: Some(1000), tpm: None, tpd: Some(500000) }), 5120);
+}
+
+#[test]
+fn truncates_by_whole_lines() {
+    // a text that fits is not changed
+    assert!(truncate_middle("short text", 100) == "short text");
+    // a text that fits exactly is not changed
+    assert!(truncate_middle("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 10) == "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    // empty text
+    assert!(truncate_middle("", 0) == "");
+    // whole lines from both ends
+    assert!(truncate_middle("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\nl13\nl14\nl15\nl16\nl17\nl18\nl19\nl20", 10) == "l1\nl2\nl3\n[... 16 lines omitted ...]\nl20");
+    // a final newline is kept
+    assert!(truncate_middle("l1\nl2\nl3\nl4\nl5\nl6\nl7\nl8\nl9\nl10\nl11\nl12\nl13\nl14\nl15\nl16\nl17\nl18\nl19\nl20\n", 10) == "l1\nl2\nl3\n[... 16 lines omitted ...]\nl20\n");
+    // 5,000 lines down to 1,000 tokens
+    let text1 = numbered("line ", 1, 5000);
+    let mut want1 = numbered("line ", 1, 200);
+    want1.push_str("\n[... 4713 lines omitted ...]\n");
+    want1.push_str(&numbered("line ", 4914, 5000));
+    assert!(truncate_middle(text1.as_str(), 1000) == want1.as_str());
+}
+
+#[test]
+fn truncates_long_lines_by_characters() {
+    // only the start fits: the last line is too long
+    let mut t1 = String::new();
+    t1.push_str("a\nb\n");
+    t1.push_str(&rep("x", 400));
+    assert!(truncate_middle(t1.as_str(), 20) == "a\nb\n[... 1 lines omitted ...]");
+    // only the end fits: the first line is too long
+    let mut t2 = String::new();
+    t2.push_str(&rep("x", 400));
+    t2.push_str("\ny\nz");
+    assert!(truncate_middle(t2.as_str(), 20) == "[... 1 lines omitted ...]\ny\nz");
+    // one long ASCII line is cut by characters
+    let mut t3 = String::new();
+    t3.push_str(&rep("x", 1000));
+    let mut t4 = String::new();
+    t4.push_str(&rep("x", 240));
+    t4.push_str("\n[... 620 characters omitted ...]\n");
+    t4.push_str(&rep("x", 140));
+    assert!(truncate_middle(t3.as_str(), 100) == t4.as_str());
+    // one long line, one token over
+    assert!(truncate_middle("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", 10) == "aaaaaaaaaaaaaaaaaaaaaaaa\n[... 5 characters omitted ...]\naaaaaaaaaaaa");
+    // one long CJK line: every character is a token
+    let mut t5 = String::new();
+    t5.push_str(&rep("\u{5024}", 1000));
+    let mut t6 = String::new();
+    t6.push_str(&rep("\u{5024}", 60));
+    t6.push_str("\n[... 905 characters omitted ...]\n");
+    t6.push_str(&rep("\u{5024}", 35));
+    assert!(truncate_middle(t5.as_str(), 100) == t6.as_str());
+    // one long emoji line: no emoji is cut in half
+    let mut t7 = String::new();
+    t7.push_str(&rep("\u{1f680}", 500));
+    let mut t8 = String::new();
+    t8.push_str(&rep("\u{1f680}", 60));
+    t8.push_str("\n[... 405 characters omitted ...]\n");
+    t8.push_str(&rep("\u{1f680}", 35));
+    assert!(truncate_middle(t7.as_str(), 100) == t8.as_str());
+    // two long lines are cut by characters too
+    let mut t9 = String::new();
+    t9.push_str(&rep("x", 300));
+    t9.push_str("\n");
+    t9.push_str(&rep("y", 300));
+    let mut t10 = String::new();
+    t10.push_str(&rep("x", 120));
+    t10.push_str("\n[... 413 characters omitted ...]\n");
+    t10.push_str(&rep("y", 68));
+    assert!(truncate_middle(t9.as_str(), 50) == t10.as_str());
+    // a budget of 0 keeps only the marker
+    assert!(truncate_middle("abc", 0) == "\n[... 3 characters omitted ...]\n");
+    // one long mixed line
+    let mut t11 = String::new();
+    t11.push_str(&rep("ab\u{5024}", 300));
+    let mut t12 = String::new();
+    t12.push_str(&rep("ab\u{5024}", 36));
+    t12.push_str("\n[... 731 characters omitted ...]\n");
+    t12.push_str(&rep("\u{5024}ab", 20));
+    t12.push_str("\u{5024}");
+    assert!(truncate_middle(t11.as_str(), 90) == t12.as_str());
+}
+
+#[test]
+fn plans_the_context_1() {
+    // the sum fits
+    assert!(plans(&[100usize, 200, 300], 600, DEFAULT_KEEP_RECENT, &[], DEFAULT_STUB_SIZE, 0, 0));
+    // one token over, nothing to stub: summarize down to the last message
+    assert!(plans(&[100usize, 200, 300], 599, DEFAULT_KEEP_RECENT, &[], DEFAULT_STUB_SIZE, 1, 2));
+    // two old tool results stubbed, four recent messages kept as they are
+    assert!(plans(&[500usize, 100, 4000, 100, 4000, 100, 100, 100, 100, 100], 6000, 6, &[false, false, true, false, true, false, false, false, false, false], DEFAULT_STUB_SIZE, 4, 0));
+    // one message alone is never planned
+    assert!(plans(&[5000usize], 1000, DEFAULT_KEEP_RECENT, &[], DEFAULT_STUB_SIZE, 0, 0));
+    // no messages
+    assert!(plans(&[], 1000, DEFAULT_KEEP_RECENT, &[], DEFAULT_STUB_SIZE, 0, 0));
+    // stubbing old tool results is enough
+    assert!(plans(&[100usize, 50, 5000, 60, 4000, 70, 30, 40, 50, 60, 70, 80], 3000, DEFAULT_KEEP_RECENT, &[false, false, true, false, true, false, false, false, false, false, false, false], DEFAULT_STUB_SIZE, 6, 0));
+    // stubbing is not enough: summarize
+    assert!(plans(&[200usize, 1000, 3000, 1000, 1000, 1000, 1000, 1000, 1000], 4000, DEFAULT_KEEP_RECENT, &[false, false, true], DEFAULT_STUB_SIZE, 3, 8));
+    // a tool result among the recent messages is not stubbed
+    assert!(plans(&[100usize, 5000], 1000, DEFAULT_KEEP_RECENT, &[false, true], DEFAULT_STUB_SIZE, 1, 1));
+    // keepRecent 2
+    assert!(plans(&[10usize, 500, 500, 500, 500], 1200, 2, &[false, true, true, true, true], DEFAULT_STUB_SIZE, 3, 0));
+}
+
+#[test]
+fn plans_the_context_2() {
+    // a tool result smaller than the stub keeps its size
+    assert!(plans(&[10usize, 5, 2000, 2000], 3000, 1, &[false, true, false, false], DEFAULT_STUB_SIZE, 3, 3));
+    // default stub size of 12
+    assert!(plans(&[10usize, 1000, 1000, 50], 250, 1, &[false, true, true, false], DEFAULT_STUB_SIZE, 3, 0));
+    // a larger stub size
+    assert!(plans(&[10usize, 1000, 1000, 50], 250, 1, &[false, true, true, false], 100, 3, 3));
+    // the smallest index that fits 60% of the budget
+    assert!(plans(&[100usize, 2000, 100, 100, 100, 100], 1500, DEFAULT_KEEP_RECENT, &[], DEFAULT_STUB_SIZE, 1, 2));
+    // 60% of the budget is rounded down: 1001 gives 600
+    assert!(plans(&[100usize, 2000, 100, 100], 1001, DEFAULT_KEEP_RECENT, &[], DEFAULT_STUB_SIZE, 1, 2));
+    // 60% of the budget is rounded down: 999 gives 599
+    assert!(plans(&[100usize, 2000, 100, 100], 999, DEFAULT_KEEP_RECENT, &[], DEFAULT_STUB_SIZE, 1, 3));
+    // without tool flags nothing is stubbed
+    assert!(plans(&[100usize, 5000, 100, 100, 100, 100, 100, 100, 100], 2000, DEFAULT_KEEP_RECENT, &[], DEFAULT_STUB_SIZE, 3, 2));
+    // keepRecent larger than the conversation
+    assert!(plans(&[100usize, 900, 900], 1000, 50, &[false, true, true], DEFAULT_STUB_SIZE, 1, 2));
+    // the system prompt alone is over 60%: only the last message is kept
+    assert!(plans(&[5000usize, 100, 100, 100], 5200, DEFAULT_KEEP_RECENT, &[], DEFAULT_STUB_SIZE, 1, 3));
+}

@@ -1,0 +1,782 @@
+{
+ "module": "text",
+ "cases": [
+  {
+   "name": "detectEol(\"\")",
+   "fn": "detectEol",
+   "in": {
+    "text": ""
+   },
+   "out": "\n"
+  },
+  {
+   "name": "detectEol(\"a\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "a"
+   },
+   "out": "\n"
+  },
+  {
+   "name": "detectEol(\"a\\nb\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "a\nb"
+   },
+   "out": "\n"
+  },
+  {
+   "name": "detectEol(\"a\\r\\nb\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "a\r\nb"
+   },
+   "out": "\r\n"
+  },
+  {
+   "name": "detectEol(\"a\\r\\nb\\n\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "a\r\nb\n"
+   },
+   "out": "\n"
+  },
+  {
+   "name": "detectEol(\"a\\r\\nb\\r\\nc\\n\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "a\r\nb\r\nc\n"
+   },
+   "out": "\r\n"
+  },
+  {
+   "name": "detectEol(\"a\\rb\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "a\rb"
+   },
+   "out": "\n"
+  },
+  {
+   "name": "detectEol(\"\\r\\n\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "\r\n"
+   },
+   "out": "\r\n"
+  },
+  {
+   "name": "detectEol(\"a\\n\\r\\n\\r\\n\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "a\n\r\n\r\n"
+   },
+   "out": "\r\n"
+  },
+  {
+   "name": "detectEol(\"a\\r\\n\\n\\n\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "a\r\n\n\n"
+   },
+   "out": "\n"
+  },
+  {
+   "name": "detectEol(\"\\n\\r\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "\n\r"
+   },
+   "out": "\n"
+  },
+  {
+   "name": "detectEol(\"a\\r\\r\\nb\")",
+   "fn": "detectEol",
+   "in": {
+    "text": "a\r\r\nb"
+   },
+   "out": "\r\n"
+  },
+  {
+   "name": "toLf(\"a\\r\\nb\")",
+   "fn": "toLf",
+   "in": {
+    "text": "a\r\nb"
+   },
+   "out": "a\nb"
+  },
+  {
+   "name": "toLf(\"a\\rb\")",
+   "fn": "toLf",
+   "in": {
+    "text": "a\rb"
+   },
+   "out": "a\rb"
+  },
+  {
+   "name": "toLf(\"\\r\\n\\r\\n\")",
+   "fn": "toLf",
+   "in": {
+    "text": "\r\n\r\n"
+   },
+   "out": "\n\n"
+  },
+  {
+   "name": "toLf(\"a\\r\\r\\nb\")",
+   "fn": "toLf",
+   "in": {
+    "text": "a\r\r\nb"
+   },
+   "out": "a\r\nb"
+  },
+  {
+   "name": "toLf(\"\")",
+   "fn": "toLf",
+   "in": {
+    "text": ""
+   },
+   "out": ""
+  },
+  {
+   "name": "toLf(\"no breaks\")",
+   "fn": "toLf",
+   "in": {
+    "text": "no breaks"
+   },
+   "out": "no breaks"
+  },
+  {
+   "name": "toLf(\"a\\n\\rb\")",
+   "fn": "toLf",
+   "in": {
+    "text": "a\n\rb"
+   },
+   "out": "a\n\rb"
+  },
+  {
+   "name": "toLf(\"x\\r\\ny\\nz\\r\\n\")",
+   "fn": "toLf",
+   "in": {
+    "text": "x\r\ny\nz\r\n"
+   },
+   "out": "x\ny\nz\n"
+  },
+  {
+   "name": "withEol(\"a\\nb\", \"\\r\\n\")",
+   "fn": "withEol",
+   "in": {
+    "text": "a\nb",
+    "eol": "\r\n"
+   },
+   "out": "a\r\nb"
+  },
+  {
+   "name": "withEol(\"a\\nb\", \"\\n\")",
+   "fn": "withEol",
+   "in": {
+    "text": "a\nb",
+    "eol": "\n"
+   },
+   "out": "a\nb"
+  },
+  {
+   "name": "withEol(\"\", \"\\r\\n\")",
+   "fn": "withEol",
+   "in": {
+    "text": "",
+    "eol": "\r\n"
+   },
+   "out": ""
+  },
+  {
+   "name": "withEol(\"\\n\", \"\\r\\n\")",
+   "fn": "withEol",
+   "in": {
+    "text": "\n",
+    "eol": "\r\n"
+   },
+   "out": "\r\n"
+  },
+  {
+   "name": "withEol(\"a\\n\\nb\\n\", \"\\r\\n\")",
+   "fn": "withEol",
+   "in": {
+    "text": "a\n\nb\n",
+    "eol": "\r\n"
+   },
+   "out": "a\r\n\r\nb\r\n"
+  },
+  {
+   "name": "withEol(\"no breaks\", \"\\r\\n\")",
+   "fn": "withEol",
+   "in": {
+    "text": "no breaks",
+    "eol": "\r\n"
+   },
+   "out": "no breaks"
+  },
+  {
+   "name": "splitLines(\"\")",
+   "fn": "splitLines",
+   "in": {
+    "text": ""
+   },
+   "out": [
+    ""
+   ]
+  },
+  {
+   "name": "splitLines(\"a\")",
+   "fn": "splitLines",
+   "in": {
+    "text": "a"
+   },
+   "out": [
+    "a"
+   ]
+  },
+  {
+   "name": "splitLines(\"a\\n\")",
+   "fn": "splitLines",
+   "in": {
+    "text": "a\n"
+   },
+   "out": [
+    "a",
+    ""
+   ]
+  },
+  {
+   "name": "splitLines(\"a\\nb\")",
+   "fn": "splitLines",
+   "in": {
+    "text": "a\nb"
+   },
+   "out": [
+    "a",
+    "b"
+   ]
+  },
+  {
+   "name": "splitLines(\"\\n\")",
+   "fn": "splitLines",
+   "in": {
+    "text": "\n"
+   },
+   "out": [
+    "",
+    ""
+   ]
+  },
+  {
+   "name": "splitLines(\"a\\r\\nb\")",
+   "fn": "splitLines",
+   "in": {
+    "text": "a\r\nb"
+   },
+   "out": [
+    "a\r",
+    "b"
+   ]
+  },
+  {
+   "name": "splitLines(\"\\n\\n\")",
+   "fn": "splitLines",
+   "in": {
+    "text": "\n\n"
+   },
+   "out": [
+    "",
+    "",
+    ""
+   ]
+  },
+  {
+   "name": "splitLines(\"値\\n🚀\")",
+   "fn": "splitLines",
+   "in": {
+    "text": "値\n🚀"
+   },
+   "out": [
+    "値",
+    "🚀"
+   ]
+  },
+  {
+   "name": "rtrim(\"a  \")",
+   "fn": "rtrim",
+   "in": {
+    "text": "a  "
+   },
+   "out": "a"
+  },
+  {
+   "name": "rtrim(\"a\\t \\t\")",
+   "fn": "rtrim",
+   "in": {
+    "text": "a\t \t"
+   },
+   "out": "a"
+  },
+  {
+   "name": "rtrim(\"  a\")",
+   "fn": "rtrim",
+   "in": {
+    "text": "  a"
+   },
+   "out": "  a"
+  },
+  {
+   "name": "rtrim(\"\")",
+   "fn": "rtrim",
+   "in": {
+    "text": ""
+   },
+   "out": ""
+  },
+  {
+   "name": "rtrim(\"   \")",
+   "fn": "rtrim",
+   "in": {
+    "text": "   "
+   },
+   "out": ""
+  },
+  {
+   "name": "rtrim(\"a　\")",
+   "fn": "rtrim",
+   "in": {
+    "text": "a　"
+   },
+   "out": "a　"
+  },
+  {
+   "name": "rtrim(\"a\\r\")",
+   "fn": "rtrim",
+   "in": {
+    "text": "a\r"
+   },
+   "out": "a\r"
+  },
+  {
+   "name": "rtrim(\"a \")",
+   "fn": "rtrim",
+   "in": {
+    "text": "a "
+   },
+   "out": "a "
+  },
+  {
+   "name": "rtrim(\"a\\n \")",
+   "fn": "rtrim",
+   "in": {
+    "text": "a\n "
+   },
+   "out": "a\n"
+  },
+  {
+   "name": "ltrim(\"  a\")",
+   "fn": "ltrim",
+   "in": {
+    "text": "  a"
+   },
+   "out": "a"
+  },
+  {
+   "name": "ltrim(\"\\t a \")",
+   "fn": "ltrim",
+   "in": {
+    "text": "\t a "
+   },
+   "out": "a "
+  },
+  {
+   "name": "ltrim(\"a\")",
+   "fn": "ltrim",
+   "in": {
+    "text": "a"
+   },
+   "out": "a"
+  },
+  {
+   "name": "ltrim(\"   \")",
+   "fn": "ltrim",
+   "in": {
+    "text": "   "
+   },
+   "out": ""
+  },
+  {
+   "name": "ltrim(\"\\n a\")",
+   "fn": "ltrim",
+   "in": {
+    "text": "\n a"
+   },
+   "out": "\n a"
+  },
+  {
+   "name": "trimWs(\"  a b  \")",
+   "fn": "trimWs",
+   "in": {
+    "text": "  a b  "
+   },
+   "out": "a b"
+  },
+  {
+   "name": "trimWs(\"\\t\\t\")",
+   "fn": "trimWs",
+   "in": {
+    "text": "\t\t"
+   },
+   "out": ""
+  },
+  {
+   "name": "trimWs(\"\\na\\n\")",
+   "fn": "trimWs",
+   "in": {
+    "text": "\na\n"
+   },
+   "out": "\na\n"
+  },
+  {
+   "name": "trimWs(\"\")",
+   "fn": "trimWs",
+   "in": {
+    "text": ""
+   },
+   "out": ""
+  },
+  {
+   "name": "trimWs(\" \\t値 \\t\")",
+   "fn": "trimWs",
+   "in": {
+    "text": " \t値 \t"
+   },
+   "out": "値"
+  },
+  {
+   "name": "leadingWs(\"  a\")",
+   "fn": "leadingWs",
+   "in": {
+    "text": "  a"
+   },
+   "out": "  "
+  },
+  {
+   "name": "leadingWs(\"\\t  x\")",
+   "fn": "leadingWs",
+   "in": {
+    "text": "\t  x"
+   },
+   "out": "\t  "
+  },
+  {
+   "name": "leadingWs(\"a\")",
+   "fn": "leadingWs",
+   "in": {
+    "text": "a"
+   },
+   "out": ""
+  },
+  {
+   "name": "leadingWs(\"   \")",
+   "fn": "leadingWs",
+   "in": {
+    "text": "   "
+   },
+   "out": "   "
+  },
+  {
+   "name": "leadingWs(\"\")",
+   "fn": "leadingWs",
+   "in": {
+    "text": ""
+   },
+   "out": ""
+  },
+  {
+   "name": "leadingWs(\"　a\")",
+   "fn": "leadingWs",
+   "in": {
+    "text": "　a"
+   },
+   "out": ""
+  },
+  {
+   "name": "countOccurrences(\"aaa\", \"aa\")",
+   "fn": "countOccurrences",
+   "in": {
+    "text": "aaa",
+    "needle": "aa"
+   },
+   "out": 1
+  },
+  {
+   "name": "countOccurrences(\"abab\", \"ab\")",
+   "fn": "countOccurrences",
+   "in": {
+    "text": "abab",
+    "needle": "ab"
+   },
+   "out": 2
+  },
+  {
+   "name": "countOccurrences(\"abc\", \"x\")",
+   "fn": "countOccurrences",
+   "in": {
+    "text": "abc",
+    "needle": "x"
+   },
+   "out": 0
+  },
+  {
+   "name": "countOccurrences(\"\", \"a\")",
+   "fn": "countOccurrences",
+   "in": {
+    "text": "",
+    "needle": "a"
+   },
+   "out": 0
+  },
+  {
+   "name": "countOccurrences(\"aXaXa\", \"a\")",
+   "fn": "countOccurrences",
+   "in": {
+    "text": "aXaXa",
+    "needle": "a"
+   },
+   "out": 3
+  },
+  {
+   "name": "countOccurrences(\"値値\", \"値\")",
+   "fn": "countOccurrences",
+   "in": {
+    "text": "値値",
+    "needle": "値"
+   },
+   "out": 2
+  },
+  {
+   "name": "countOccurrences(\"a\\nb\\na\", \"a\\n\")",
+   "fn": "countOccurrences",
+   "in": {
+    "text": "a\nb\na",
+    "needle": "a\n"
+   },
+   "out": 1
+  },
+  {
+   "name": "replaceEvery(\"a.b.c\", \".\", \"$&\")",
+   "fn": "replaceEvery",
+   "in": {
+    "text": "a.b.c",
+    "needle": ".",
+    "replacement": "$&"
+   },
+   "out": "a$&b$&c"
+  },
+  {
+   "name": "replaceEvery(\"aaa\", \"aa\", \"b\")",
+   "fn": "replaceEvery",
+   "in": {
+    "text": "aaa",
+    "needle": "aa",
+    "replacement": "b"
+   },
+   "out": "ba"
+  },
+  {
+   "name": "replaceEvery(\"abc\", \"x\", \"y\")",
+   "fn": "replaceEvery",
+   "in": {
+    "text": "abc",
+    "needle": "x",
+    "replacement": "y"
+   },
+   "out": "abc"
+  },
+  {
+   "name": "replaceEvery(\"abab\", \"ab\", \"\")",
+   "fn": "replaceEvery",
+   "in": {
+    "text": "abab",
+    "needle": "ab",
+    "replacement": ""
+   },
+   "out": ""
+  },
+  {
+   "name": "replaceEvery(\"xax\", \"a\", \"aa\")",
+   "fn": "replaceEvery",
+   "in": {
+    "text": "xax",
+    "needle": "a",
+    "replacement": "aa"
+   },
+   "out": "xaax"
+  },
+  {
+   "name": "replaceEvery(\"a\\nb\", \"\\n\", \"\\r\\n\")",
+   "fn": "replaceEvery",
+   "in": {
+    "text": "a\nb",
+    "needle": "\n",
+    "replacement": "\r\n"
+   },
+   "out": "a\r\nb"
+  },
+  {
+   "name": "lineAt(\"a\\nb\\nc\", 0)",
+   "fn": "lineAt",
+   "in": {
+    "text": "a\nb\nc",
+    "index": 0
+   },
+   "out": 1
+  },
+  {
+   "name": "lineAt(\"a\\nb\\nc\", 1)",
+   "fn": "lineAt",
+   "in": {
+    "text": "a\nb\nc",
+    "index": 1
+   },
+   "out": 1
+  },
+  {
+   "name": "lineAt(\"a\\nb\\nc\", 2)",
+   "fn": "lineAt",
+   "in": {
+    "text": "a\nb\nc",
+    "index": 2
+   },
+   "out": 2
+  },
+  {
+   "name": "lineAt(\"a\\nb\\nc\", 4)",
+   "fn": "lineAt",
+   "in": {
+    "text": "a\nb\nc",
+    "index": 4
+   },
+   "out": 3
+  },
+  {
+   "name": "lineAt(\"a\\nb\\nc\", 99)",
+   "fn": "lineAt",
+   "in": {
+    "text": "a\nb\nc",
+    "index": 99
+   },
+   "out": 3
+  },
+  {
+   "name": "lineAt(\"\", 0)",
+   "fn": "lineAt",
+   "in": {
+    "text": "",
+    "index": 0
+   },
+   "out": 1
+  },
+  {
+   "name": "lineAt(\"\\n\\n\", 2)",
+   "fn": "lineAt",
+   "in": {
+    "text": "\n\n",
+    "index": 2
+   },
+   "out": 3
+  },
+  {
+   "name": "takeChars(\"hello\", 3)",
+   "fn": "takeChars",
+   "in": {
+    "text": "hello",
+    "max": 3
+   },
+   "out": "hel"
+  },
+  {
+   "name": "takeChars(\"hello\", 5)",
+   "fn": "takeChars",
+   "in": {
+    "text": "hello",
+    "max": 5
+   },
+   "out": "hello"
+  },
+  {
+   "name": "takeChars(\"hello\", 10)",
+   "fn": "takeChars",
+   "in": {
+    "text": "hello",
+    "max": 10
+   },
+   "out": "hello"
+  },
+  {
+   "name": "takeChars(\"\", 3)",
+   "fn": "takeChars",
+   "in": {
+    "text": "",
+    "max": 3
+   },
+   "out": ""
+  },
+  {
+   "name": "takeChars(\"a🚀b\", 2)",
+   "fn": "takeChars",
+   "in": {
+    "text": "a🚀b",
+    "max": 2
+   },
+   "out": "a🚀"
+  },
+  {
+   "name": "takeChars(\"🚀🚀🚀\", 2)",
+   "fn": "takeChars",
+   "in": {
+    "text": "🚀🚀🚀",
+    "max": 2
+   },
+   "out": "🚀🚀"
+  },
+  {
+   "name": "takeChars(\"🚀\", 0)",
+   "fn": "takeChars",
+   "in": {
+    "text": "🚀",
+    "max": 0
+   },
+   "out": ""
+  },
+  {
+   "name": "takeChars(\"値段表\", 2)",
+   "fn": "takeChars",
+   "in": {
+    "text": "値段表",
+    "max": 2
+   },
+   "out": "値段"
+  },
+  {
+   "name": "takeChars(\"éx\", 2)",
+   "fn": "takeChars",
+   "in": {
+    "text": "éx",
+    "max": 2
+   },
+   "out": "é"
+  },
+  {
+   "name": "takeChars(\"ab\", 0)",
+   "fn": "takeChars",
+   "in": {
+    "text": "ab",
+    "max": 0
+   },
+   "out": ""
+  }
+ ]
+}

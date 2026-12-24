@@ -1,0 +1,719 @@
+//! Project paths for Unlimited Code: normalizing, globs, ignore rules, binary checks, and
+//! the search inside one file's text. ENGINE.md sections 10 and 11.
+//! Built by @RitOnchain (https://x.com/RitOnchain).
+//!
+//! This is a line-for-line port of web/src/engine/paths.ts and search.ts, in that order.
+//! Both engines follow docs/ENGINE.md and pass the cases of web/tests/vectors.
+//!
+//! A path is untrusted text: a model or a person typed it. `normalize_path` is the one
+//! place that turns it into a path inside the project, or refuses it.
+//!
+//! In this dialect a bad index or an overflow stops the whole program, so every index is
+//! checked against the length before it is used.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use uc_edit::{char_len, code_at, index_of, replace_every, take_chars};
+
+// ---------- paths (engine/paths.ts) ----------
+
+/// Turns whatever a model or a person typed into a clean path inside the project, or
+/// refuses it with a reason. The result never starts with "/", never holds "..", a
+/// backslash or an empty segment. "" is the project root. Nothing is trimmed: a blank is
+/// part of a name, and a tab or a line end anywhere is refused as a control character.
+pub fn normalize_path(input: &str) -> Result<String, String> {
+    let b = input.as_bytes();
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] < 32 || b[i] == 127 {
+            return Err(String::from("the path has a control character in it"));
+        }
+        i += 1;
+    }
+    // a backslash separates folders too, as if it had been written "/"
+    let mut out: Vec<String> = Vec::new();
+    let mut start: usize = 0;
+    i = 0;
+    while i <= b.len() {
+        if i == b.len() || b[i] == b'/' || b[i] == b'\\' {
+            let seg = &input[start..i];
+            start = i + 1;
+            if seg == ".." {
+                if out.len() == 0 {
+                    return Err(String::from("the path leaves the project"));
+                }
+                out.pop();
+            } else if seg.len() > 0 && seg != "." {
+                // Windows drops trailing dots and blanks from a name, so "..." and ".. "
+                // would become "." or ".." there
+                if only_dots_and_blanks(seg) {
+                    return Err(String::from("a file or folder name cannot be only dots and spaces"));
+                }
+                out.push(String::from(seg));
+            }
+        }
+        i += 1;
+    }
+    // Checked on the result, not on the raw text, so that normalizing twice gives the same
+    // answer: "/C:/x" and "./~x" are refused just like "C:/x" and "~x".
+    if out.len() > 0 {
+        let first = out[0].as_bytes();
+        if first.len() >= 2 && first[1] == b':' && is_letter(first[0]) {
+            return Err(String::from("use a path inside the project, not a drive path"));
+        }
+        if first.len() > 0 && first[0] == b'~' {
+            return Err(String::from("use a path inside the project, not a home folder path"));
+        }
+    }
+    let mut path = String::new();
+    let mut k: usize = 0;
+    while k < out.len() {
+        if k > 0 {
+            path.push('/');
+        }
+        path.push_str(out[k].as_str());
+        k += 1;
+    }
+    Ok(path)
+}
+
+fn only_dots_and_blanks(name: &str) -> bool {
+    let b = name.as_bytes();
+    let mut i: usize = 0;
+    while i < b.len() {
+        if b[i] != b'.' && b[i] != b' ' {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+fn is_letter(c: u8) -> bool {
+    (c >= 65 && c <= 90) || (c >= 97 && c <= 122)
+}
+
+/// Joins two clean paths. Either may be "".
+pub fn join_path(a: &str, b: &str) -> String {
+    if a.len() == 0 {
+        return String::from(b);
+    }
+    if b.len() == 0 {
+        return String::from(a);
+    }
+    let mut out = String::with_capacity(a.len() + 1 + b.len());
+    out.push_str(a);
+    out.push('/');
+    out.push_str(b);
+    out
+}
+
+/// The last place `ch` is in `text`: JavaScript's lastIndexOf, with `None` for -1.
+fn last_index_of(text: &str, ch: u8) -> Option<usize> {
+    let b = text.as_bytes();
+    let mut i: usize = b.len();
+    while i > 0 {
+        i -= 1;
+        if b[i] == ch {
+            return Some(i);
+        }
+    }
+    None
+}
+
+/// The folder a path is in: "src/a.ts" gives "src", "a.ts" gives "".
+pub fn dirname(path: &str) -> &str {
+    match last_index_of(path, b'/') {
+        Some(i) => &path[..i],
+        None => "",
+    }
+}
+
+/// The last segment: "src/a.ts" gives "a.ts".
+pub fn basename(path: &str) -> &str {
+    match last_index_of(path, b'/') {
+        Some(i) => &path[i + 1..],
+        None => path,
+    }
+}
+
+/// The extension, lower-cased, with its dot: ".ts". "" when there is none (also for
+/// ".gitignore").
+pub fn extname(path: &str) -> String {
+    let base = basename(path);
+    match last_index_of(base, b'.') {
+        Some(i) => {
+            if i == 0 {
+                String::new()
+            } else {
+                let ext = &base[i..];
+                ext.to_lowercase()
+            }
+        }
+        None => String::new(),
+    }
+}
+
+// ---------- globs ----------
+
+// The characters a glob gives a meaning to, as their Unicode numbers.
+const SLASH: u32 = 47; // "/"
+const STAR: u32 = 42; // "*"
+const QUESTION: u32 = 63; // "?"
+const OPEN: u32 = 91; // "["
+const CLOSE: u32 = 93; // "]"
+const BANG: u32 = 33; // "!"
+const CARET: u32 = 94; // "^"
+const DASH: u32 = 45; // "-"
+
+/// The text as Unicode characters, one number each. The page matches globs over UTF-16;
+/// for every character of the basic plane that is the same thing.
+fn units_of(text: &str) -> Vec<u32> {
+    let mut units: Vec<u32> = Vec::new();
+    for ch in text.chars() {
+        units.push(ch as u32);
+    }
+    units
+}
+
+/// Expands the first {a,b} group (no nesting) and recurses on the rest.
+fn expand_braces(pattern: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let open = match index_of(pattern, "{", 0) {
+        Some(i) => i,
+        None => {
+            out.push(String::from(pattern));
+            return out;
+        }
+    };
+    let close = match index_of(pattern, "}", open) {
+        Some(i) => i,
+        None => {
+            out.push(String::from(pattern));
+            return out;
+        }
+    };
+    let head = &pattern[..open];
+    let tails = expand_braces(&pattern[close + 1..]);
+    let inner = &pattern[open + 1..close];
+    let b = inner.as_bytes();
+    let mut start: usize = 0;
+    let mut i: usize = 0;
+    while i <= b.len() {
+        if i == b.len() || b[i] == b',' {
+            let choice = &inner[start..i];
+            let mut t: usize = 0;
+            while t < tails.len() {
+                let mut one = String::with_capacity(head.len() + choice.len() + tails[t].len());
+                one.push_str(head);
+                one.push_str(choice);
+                one.push_str(tails[t].as_str());
+                out.push(one);
+                t += 1;
+            }
+            start = i + 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+/// Where a character class ends, and whether the character is in it.
+struct ClassMatch {
+    next: usize,
+    hit: bool,
+}
+
+/// Matches one character class starting at pattern[pi], which is "[". Gives the index
+/// after "]" and whether c is in it, or `None` when it is not a class.
+fn match_class(pattern: &[u32], pi: usize, c: u32) -> Option<ClassMatch> {
+    let mut i: usize = pi + 1;
+    let mut negate = false;
+    if i < pattern.len() && (pattern[i] == BANG || pattern[i] == CARET) {
+        negate = true;
+        i += 1;
+    }
+    let mut hit = false;
+    let mut first = true;
+    while i < pattern.len() && (pattern[i] != CLOSE || first) {
+        first = false;
+        let lo = pattern[i];
+        if i + 2 < pattern.len() && pattern[i + 1] == DASH && pattern[i + 2] != CLOSE {
+            let hi = pattern[i + 2];
+            if c >= lo && c <= hi {
+                hit = true;
+            }
+            i += 3;
+        } else {
+            if c == lo {
+                hit = true;
+            }
+            i += 1;
+        }
+    }
+    if i >= pattern.len() {
+        return None;
+    }
+    Some(ClassMatch { next: i + 1, hit: hit != negate })
+}
+
+/// Remembers that matching from this place failed. `dead` is empty when the pattern has
+/// no "*": such a pattern never comes back to a place.
+fn mark_dead(dead: &mut Vec<bool>, key: usize) {
+    if key < dead.len() {
+        dead[key] = true;
+    }
+}
+
+/// Does pattern[pi..] match all of text[si..]?
+fn go(pattern: &[u32], text: &[u32], dead: &mut Vec<bool>, pi: usize, si: usize) -> bool {
+    let width = text.len() + 1;
+    let key = pi * width + si;
+    if key < dead.len() && dead[key] {
+        return false;
+    }
+    let mut p: usize = pi;
+    let mut s: usize = si;
+    while p < pattern.len() {
+        let ch = pattern[p];
+        if ch == STAR {
+            if p + 1 < pattern.len() && pattern[p + 1] == STAR {
+                let after_slash = p + 2 < pattern.len() && pattern[p + 2] == SLASH;
+                let rest = if after_slash { p + 3 } else { p + 2 };
+                if after_slash {
+                    // "**/" stands for no folders at all, or any number of whole folders
+                    if go(pattern, text, dead, rest, s) {
+                        return true;
+                    }
+                    let mut k: usize = s;
+                    while k < text.len() {
+                        if text[k] == SLASH && go(pattern, text, dead, rest, k + 1) {
+                            return true;
+                        }
+                        k += 1;
+                    }
+                } else {
+                    let mut k: usize = s;
+                    while k <= text.len() {
+                        if go(pattern, text, dead, rest, k) {
+                            return true;
+                        }
+                        k += 1;
+                    }
+                }
+                mark_dead(dead, key);
+                return false;
+            }
+            let mut k: usize = s;
+            while k <= text.len() {
+                if go(pattern, text, dead, p + 1, k) {
+                    return true;
+                }
+                if k < text.len() && text[k] == SLASH {
+                    break;
+                }
+                k += 1;
+            }
+            mark_dead(dead, key);
+            return false;
+        }
+        if s >= text.len() {
+            mark_dead(dead, key);
+            return false;
+        }
+        let c = text[s];
+        if ch == QUESTION {
+            if c == SLASH {
+                break;
+            }
+            p += 1;
+            s += 1;
+            continue;
+        }
+        if ch == OPEN {
+            let cls = match_class(pattern, p, c);
+            if let Some(found) = cls {
+                if !found.hit || c == SLASH {
+                    break;
+                }
+                p = found.next;
+                s += 1;
+                continue;
+            }
+        }
+        if ch != c {
+            break;
+        }
+        p += 1;
+        s += 1;
+    }
+    if p >= pattern.len() && s >= text.len() {
+        return true;
+    }
+    mark_dead(dead, key);
+    false
+}
+
+/// Matches a whole text against a pattern with *, **, ? and [..], both as characters.
+fn match_units(pattern: &[u32], text: &[u32]) -> bool {
+    // only a "*" makes the matcher try a place twice, so only then are failures kept
+    let mut stars = false;
+    let mut i: usize = 0;
+    while i < pattern.len() {
+        if pattern[i] == STAR {
+            stars = true;
+        }
+        i += 1;
+    }
+    let mut dead: Vec<bool> = if stars { vec![false; (pattern.len() + 1) * (text.len() + 1)] } else { Vec::new() };
+    go(pattern, text, &mut dead, 0, 0)
+}
+
+/// Matches a whole string against a pattern with *, **, ?, and [..] (braces already
+/// expanded).
+fn match_glob(pattern: &str, text: &str) -> bool {
+    let p = units_of(pattern);
+    let t = units_of(text);
+    match_units(&p, &t)
+}
+
+/// Does `path` match the glob? Supports *, **, ?, [abc], [a-z], [!a] and {a,b}.
+/// A pattern with no "/" is matched against the file name alone, at any depth.
+pub fn glob_match(pattern: &str, path: &str) -> bool {
+    let slashed = replace_every(pattern, "\\", "/");
+    let mut pat = slashed.as_str();
+    while pat.len() >= 2 && pat.as_bytes()[0] == b'.' && pat.as_bytes()[1] == b'/' {
+        pat = &pat[2..];
+    }
+    while pat.len() >= 1 && pat.as_bytes()[0] == b'/' {
+        pat = &pat[1..];
+    }
+    let all = expand_braces(pat);
+    let mut i: usize = 0;
+    while i < all.len() {
+        let one = all[i].as_str();
+        let target = if index_of(one, "/", 0).is_none() { basename(path) } else { path };
+        if match_glob(one, target) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+// ---------- ignore rules ----------
+
+struct IgnoreRule {
+    pattern: String,
+    negate: bool,
+    dir_only: bool,
+    anchored: bool,
+    /// `pattern` with its braces expanded, as characters. Kept so that a walk over a
+    /// project does not expand the same rule again for every file.
+    globs: Vec<Vec<u32>>,
+}
+
+fn parse_rule(line: &str) -> Option<IgnoreRule> {
+    let b = line.as_bytes();
+    // trailing spaces, tabs and carriage returns are not part of a rule
+    let mut end: usize = b.len();
+    while end > 0 && (b[end - 1] == b' ' || b[end - 1] == b'\t' || b[end - 1] == b'\r') {
+        end -= 1;
+    }
+    if end == 0 || b[0] == b'#' {
+        return None;
+    }
+    let mut start: usize = 0;
+    let mut negate = false;
+    if b[start] == b'!' {
+        negate = true;
+        start += 1;
+    }
+    let mut dir_only = false;
+    if end > start && b[end - 1] == b'/' {
+        dir_only = true;
+        end -= 1;
+    }
+    let mut anchored = false;
+    let mut i: usize = start;
+    while i < end {
+        if b[i] == b'/' {
+            anchored = true;
+        }
+        i += 1;
+    }
+    while start < end && b[start] == b'/' {
+        start += 1;
+    }
+    if start >= end {
+        return None;
+    }
+    let pattern = String::from(&line[start..end]);
+    let expanded = expand_braces(pattern.as_str());
+    let mut globs: Vec<Vec<u32>> = Vec::new();
+    let mut g: usize = 0;
+    while g < expanded.len() {
+        globs.push(units_of(expanded[g].as_str()));
+        g += 1;
+    }
+    Some(IgnoreRule { pattern, negate, dir_only, anchored, globs })
+}
+
+/// Does any of the expanded patterns match the text?
+fn any_match(globs: &[Vec<u32>], text: &[u32]) -> bool {
+    let mut g: usize = 0;
+    while g < globs.len() {
+        if match_units(&globs[g], text) {
+            return true;
+        }
+        g += 1;
+    }
+    false
+}
+
+/// The usual .gitignore subset: comments, negation, folder-only rules, anchoring, last
+/// match wins.
+pub struct IgnoreMatcher {
+    rules: Vec<IgnoreRule>,
+}
+
+impl IgnoreMatcher {
+    /// Each element of `rules_text` is one rule, or a whole file of rules.
+    pub fn new(rules_text: &[String]) -> IgnoreMatcher {
+        let mut rules: Vec<IgnoreRule> = Vec::new();
+        let mut r: usize = 0;
+        while r < rules_text.len() {
+            let block = rules_text[r].as_str();
+            let b = block.as_bytes();
+            let mut start: usize = 0;
+            let mut i: usize = 0;
+            while i <= b.len() {
+                if i == b.len() || b[i] == b'\n' {
+                    if let Some(rule) = parse_rule(&block[start..i]) {
+                        rules.push(rule);
+                    }
+                    start = i + 1;
+                }
+                i += 1;
+            }
+            r += 1;
+        }
+        IgnoreMatcher { rules }
+    }
+
+    /// Is this path left out? A path inside an ignored folder is ignored too.
+    pub fn ignores(&self, path: &str, is_dir: bool) -> bool {
+        if path.len() == 0 {
+            return false;
+        }
+        let b = path.as_bytes();
+        let mut prefix = String::new();
+        let mut start: usize = 0;
+        let mut i: usize = 0;
+        while i < b.len() {
+            if b[i] == b'/' {
+                // every folder above the path, from the top down
+                let longer = join_path(prefix.as_str(), &path[start..i]);
+                prefix = longer;
+                if self.verdict(prefix.as_str(), true) {
+                    return true;
+                }
+                start = i + 1;
+            }
+            i += 1;
+        }
+        self.verdict(path, is_dir)
+    }
+
+    fn verdict(&self, path: &str, is_dir: bool) -> bool {
+        let mut ignored = false;
+        let whole = units_of(path);
+        let base = units_of(basename(path));
+        let mut r: usize = 0;
+        while r < self.rules.len() {
+            let rule = &self.rules[r];
+            r += 1;
+            if rule.dir_only && !is_dir {
+                continue;
+            }
+            let hit = if rule.anchored { any_match(&rule.globs, &whole) } else { any_match(&rule.globs, &base) };
+            if hit {
+                ignored = !rule.negate;
+            }
+        }
+        ignored
+    }
+}
+
+/// Folders and files that are never part of the project as far as the agent is concerned.
+pub const DEFAULT_IGNORES: [&str; 18] = [
+    ".git/",
+    "node_modules/",
+    "dist/",
+    "build/",
+    "out/",
+    "target/",
+    ".next/",
+    ".nuxt/",
+    ".svelte-kit/",
+    ".cache/",
+    ".venv/",
+    "venv/",
+    "__pycache__/",
+    "coverage/",
+    ".idea/",
+    ".gradle/",
+    ".DS_Store",
+    "bazel-*/",
+];
+
+/// DEFAULT_IGNORES as owned strings, ready for more rules to be added after them.
+pub fn default_ignores() -> Vec<String> {
+    let mut rules: Vec<String> = Vec::with_capacity(DEFAULT_IGNORES.len());
+    let mut i: usize = 0;
+    while i < DEFAULT_IGNORES.len() {
+        rules.push(String::from(DEFAULT_IGNORES[i]));
+        i += 1;
+    }
+    rules
+}
+
+// ---------- binary files ----------
+
+const BINARY_EXTENSIONS: [&str; 77] = [
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".bmp", ".ico", ".icns", ".tif", ".tiff", ".psd", ".heic",
+    ".mp3", ".wav", ".ogg", ".flac", ".aac", ".m4a", ".opus",
+    ".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v",
+    ".zip", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".tar", ".zst", ".jar", ".war",
+    ".woff", ".woff2", ".ttf", ".otf", ".eot",
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp", ".epub",
+    ".exe", ".dll", ".so", ".dylib", ".a", ".o", ".obj", ".lib", ".bin", ".class", ".pyc", ".pyo", ".wasm", ".node",
+    ".sqlite", ".sqlite3", ".db", ".dat", ".iso", ".dmg", ".apk", ".ipa", ".deb", ".rpm",
+];
+
+/// True when the file name says the file is not text.
+pub fn is_binary_path(path: &str) -> bool {
+    let ext = extname(path);
+    let mut i: usize = 0;
+    while i < BINARY_EXTENSIONS.len() {
+        if ext.as_str() == BINARY_EXTENSIONS[i] {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// True when the first 8,000 bytes hold a NUL byte, which text files never do.
+pub fn looks_binary(bytes: &[u8]) -> bool {
+    let n = if bytes.len() < 8000 { bytes.len() } else { 8000 };
+    let mut i: usize = 0;
+    while i < n {
+        if bytes[i] == 0 {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+// ---------- search (engine/search.ts) ----------
+//
+// Searching inside one file's text.
+
+pub struct GrepHit {
+    /// 1-based
+    pub line: usize,
+    /// the matching line, without the spaces around it, at most 300 characters
+    pub text: String,
+}
+
+/// How many hits `grep_text` gives when the caller has no wish.
+pub const GREP_DEFAULT_MAX: usize = 200;
+
+/// Is this one of the characters that JavaScript's trim() removes? The list is the one
+/// of the language, so both engines trim a hit's line the same way.
+fn is_js_space(c: u32) -> bool {
+    c == 0x09
+        || c == 0x0A
+        || c == 0x0B
+        || c == 0x0C
+        || c == 0x0D
+        || c == 0x20
+        || c == 0xA0
+        || c == 0x1680
+        || (c >= 0x2000 && c <= 0x200A)
+        || c == 0x2028
+        || c == 0x2029
+        || c == 0x202F
+        || c == 0x205F
+        || c == 0x3000
+        || c == 0xFEFF
+}
+
+/// JavaScript's trim(): the text without the white space at its two ends.
+fn trim_js(text: &str) -> &str {
+    let b = text.as_bytes();
+    let mut start: usize = 0;
+    while start < b.len() && is_js_space(code_at(b, start)) {
+        start += char_len(b[start]);
+    }
+    if start > b.len() {
+        start = b.len();
+    }
+    let mut end: usize = b.len();
+    while end > start {
+        // step back to the first byte of the last character
+        let mut at: usize = end - 1;
+        while at > start && (b[at] & 0xC0) == 0x80 {
+            at -= 1;
+        }
+        if !is_js_space(code_at(b, at)) {
+            break;
+        }
+        end = at;
+    }
+    &text[start..end]
+}
+
+/// The lines of `text` that hold `query`. Plain text, and case-insensitive unless
+/// `case_sensitive` is set.
+///
+/// The page can also take the query as a JavaScript regular expression. Rattle's library
+/// has no regular expressions, so this port has no regex mode and no isValidRegex: the
+/// query is always searched for as it is written, and the self-host server says so in
+/// its answer (ENGINE.md section 11).
+pub fn grep_text(text: &str, query: &str, case_sensitive: bool, max: usize) -> Vec<GrepHit> {
+    let mut hits: Vec<GrepHit> = Vec::new();
+    if query.len() == 0 {
+        return hits;
+    }
+    let needle = if case_sensitive { String::from(query) } else { query.to_lowercase() };
+
+    let b = text.as_bytes();
+    let mut line_no: usize = 0;
+    let mut start: usize = 0;
+    while start <= b.len() && hits.len() < max {
+        let mut end: usize = start;
+        while end < b.len() && b[end] != b'\n' {
+            end += 1;
+        }
+        line_no += 1;
+        let mut line = &text[start..end];
+        if end > start && b[end - 1] == b'\r' {
+            line = &text[start..end - 1];
+        }
+        let found = if case_sensitive {
+            index_of(line, needle.as_str(), 0).is_some()
+        } else {
+            let lower = line.to_lowercase();
+            index_of(lower.as_str(), needle.as_str(), 0).is_some()
+        };
+        if found {
+            hits.push(GrepHit { line: line_no, text: String::from(take_chars(trim_js(line), 300)) });
+        }
+        start = end + 1;
+    }
+    hits
+}

@@ -1,0 +1,5238 @@
+{
+ "module": "router",
+ "cases": [
+  {
+   "name": "none: no routes at all",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "setRoutes",
+      "routes": []
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    {
+     "kind": "none",
+     "reason": "No model is set up. Add a free key or start a local model."
+    },
+    null,
+    {
+     "kind": "none",
+     "reason": "No model is set up. Add a free key or start a local model."
+    }
+   ]
+  },
+  {
+   "name": "none: no route is ready",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": false,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": false,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "none",
+     "reason": "No model is set up. Add a free key or start a local model."
+    }
+   ]
+  },
+  {
+   "name": "none: every ready route has too small a window",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 50,
+        "context": 8000,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 50,
+        "context": 4096,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p3",
+        "model": "d",
+        "key": "p3::d",
+        "providerName": "P3",
+        "modelName": "d",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": false,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 7000
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "none",
+     "reason": "This conversation is too long for the models that are set up."
+    }
+   ]
+  },
+  {
+   "name": "a window fits when it is at least the input plus 1024",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 50,
+        "context": 8000,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 6976
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 6977
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "none",
+     "reason": "This conversation is too long for the models that are set up."
+    }
+   ]
+  },
+  {
+   "name": "a window of 0 is unknown and always fits",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 10000000
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "none: every ready route is excluded",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1,
+       "exclude": [
+        "p1::a",
+        "p2::c"
+       ]
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "none",
+     "reason": "This conversation is too long for the models that are set up."
+    }
+   ]
+  },
+  {
+   "name": "go: highest rank first",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "go: equal rank, the key decides",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p9",
+        "model": "z",
+        "key": "p9::z",
+        "providerName": "P9",
+        "modelName": "z",
+        "rank": 80,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 80,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 80,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "go: equal rank, fewer failures first",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 80,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "b",
+        "key": "p2::b",
+        "providerName": "P2",
+        "modelName": "b",
+        "rank": 80,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    0,
+    {
+     "kind": "go",
+     "key": "p2::b"
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "go: a smaller window is skipped for a long conversation",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 8000,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 10,
+        "context": 200000,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 50000
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "go",
+     "key": "p2::c"
+    }
+   ]
+  },
+  {
+   "name": "stickiness: the route in use stays first while it is free",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "current": "p1::b"
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::b",
+      "cls": "server"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "current": "p1::b"
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 10000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "current": "p1::b"
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::b"
+    },
+    10000,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::b"
+    }
+   ]
+  },
+  {
+   "name": "stickiness: a current route that is not a candidate is ignored",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "current": "p7::gone"
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "current": "p1::b",
+       "exclude": [
+        "p1::b"
+       ]
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "pinned: the only candidate when it can be used",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "pinned": "p1::b"
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "pinned": "p1::b",
+       "current": "p1::a"
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::b"
+    },
+    {
+     "kind": "go",
+     "key": "p1::b"
+    }
+   ]
+  },
+  {
+   "name": "pinned: waits for the pinned route even when others are free",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::b",
+      "cls": "server"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "pinned": "p1::b"
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 10000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "pinned": "p1::b"
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    10000,
+    {
+     "kind": "wait",
+     "key": "p1::b",
+     "waitMs": 10000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::b"
+    }
+   ]
+  },
+  {
+   "name": "pinned: falls back to the others when it is not ready, excluded, too small or unknown",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": false,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 2000,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "pinned": "p1::b"
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 5000,
+       "pinned": "p2::c"
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "pinned": "p2::c",
+       "exclude": [
+        "p2::c"
+       ]
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "pinned": "nope::x"
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "exclude: the next best route is used",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p1::a"
+       ]
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p1::a",
+        "p2::c"
+       ]
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p2::c"
+    },
+    {
+     "kind": "go",
+     "key": "p1::b"
+    }
+   ]
+  },
+  {
+   "name": "rate_short: 15 s, doubling, capped at 5 minutes",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 14999
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 1
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    15000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 15000
+    },
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 250
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    30000,
+    60000,
+    120000,
+    240000,
+    300000,
+    300000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 300000
+    }
+   ]
+  },
+  {
+   "name": "a success sets the failures back to none, but a rest that is under way stays",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    15000,
+    30000,
+    null,
+    15000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 30000
+    }
+   ]
+  },
+  {
+   "name": "rate_short without retry-after rests only that route",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    15000,
+    {
+     "kind": "go",
+     "key": "p1::b"
+    }
+   ]
+  },
+  {
+   "name": "rate_short with retry-after rests the whole provider",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short",
+      "retryAfterMs": 12000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p2::c"
+       ]
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 12000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    12000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 12000
+    },
+    {
+     "kind": "go",
+     "key": "p2::c"
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "rate_long: until the next UTC midnight, that route only",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_long"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p1::b"
+       ]
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 50399999
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p1::b"
+       ]
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 1
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    50400000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 50400000
+    },
+    {
+     "kind": "go",
+     "key": "p1::b"
+    },
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 250
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "rate_long just before midnight",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "advance",
+      "ms": 50395000
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_long"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    5000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 5000
+    }
+   ]
+  },
+  {
+   "name": "rate_long with retry-after rests the whole provider",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_long",
+      "retryAfterMs": 669326000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p2::c"
+       ]
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    669326000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 669326000
+    },
+    {
+     "kind": "go",
+     "key": "p2::c"
+    }
+   ]
+  },
+  {
+   "name": "rate_long with retry-after is capped at 31 days",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_long",
+      "retryAfterMs": 3456000000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    2678400000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 2678400000
+    }
+   ]
+  },
+  {
+   "name": "auth: 365 days for the whole provider, cleared by resetProvider",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "auth"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p2::c"
+       ]
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 86400000
+     },
+     {
+      "op": "resetProvider",
+      "provider": "p1"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    31536000000,
+    {
+     "kind": "go",
+     "key": "p2::c"
+    },
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 31536000000
+    },
+    null,
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "payment: 365 days for the whole provider, cleared by resetProvider",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::b",
+      "cls": "payment"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "resetProvider",
+      "provider": "p1"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    31536000000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 31536000000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "resetProvider leaves other providers alone",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "auth"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p2::c",
+      "cls": "auth"
+     },
+     {
+      "op": "resetProvider",
+      "provider": "p1"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p1::a"
+       ]
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    31536000000,
+    31536000000,
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "wait",
+     "key": "p2::c",
+     "waitMs": 31536000000
+    }
+   ]
+  },
+  {
+   "name": "model_gone: 24 hours, that route only",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "model_gone"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p1::b"
+       ]
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    86400000,
+    {
+     "kind": "go",
+     "key": "p1::b"
+    },
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 86400000
+    }
+   ]
+  },
+  {
+   "name": "overloaded and server: 10 s, doubling, capped at 10 minutes, one count for both",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "overloaded"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "overloaded"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "overloaded"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    10000,
+    20000,
+    40000,
+    80000,
+    160000,
+    320000,
+    600000,
+    600000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 600000
+    }
+   ]
+  },
+  {
+   "name": "network: 20 s, doubling, capped at 10 minutes, for the whole provider",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "network"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p2::c"
+       ]
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "network"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "network"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "network"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "network"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "network"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "network"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p2::c",
+        "p1::a"
+       ]
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    20000,
+    {
+     "kind": "go",
+     "key": "p2::c"
+    },
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 20000
+    },
+    40000,
+    80000,
+    160000,
+    320000,
+    600000,
+    600000,
+    {
+     "kind": "wait",
+     "key": "p1::b",
+     "waitMs": 600000
+    }
+   ]
+  },
+  {
+   "name": "bad_request: no rest, then 5 minutes from the third failure in a row",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    0,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    0,
+    300000,
+    300000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 300000
+    }
+   ]
+  },
+  {
+   "name": "context, filtered and aborted: no rest, and the failures in a row are not counted up",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "context"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "filtered"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "aborted"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     }
+    ]
+   },
+   "out": [
+    null,
+    0,
+    0,
+    0,
+    0,
+    0,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    300000
+   ]
+  },
+  {
+   "name": "a longer rest is never shortened by a shorter one",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "model_gone"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    86400000,
+    20000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 86400000
+    }
+   ]
+  },
+  {
+   "name": "a retry-after wins when it is longer than the provider rest",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short",
+      "retryAfterMs": 60000
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::b",
+      "cls": "rate_short",
+      "retryAfterMs": 5000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    60000,
+    5000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 60000
+    }
+   ]
+  },
+  {
+   "name": "a whole session: limits, failover, a wait, a wrong key put right",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "kilo",
+        "model": "auto",
+        "key": "kilo::auto",
+        "providerName": "KILO",
+        "modelName": "auto",
+        "rank": 80,
+        "context": 100000,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rph": 3
+        },
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "kilo",
+        "model": "flint",
+        "key": "kilo::flint",
+        "providerName": "KILO",
+        "modelName": "flint",
+        "rank": 70,
+        "context": 100000,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rph": 3
+        },
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "groq",
+        "model": "oss",
+        "key": "groq::oss",
+        "providerName": "GROQ",
+        "modelName": "oss",
+        "rank": 68,
+        "context": 100000,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 2
+        },
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "off",
+        "model": "x",
+        "key": "off::x",
+        "providerName": "OFF",
+        "modelName": "x",
+        "rank": 99,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": false,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000,
+       "current": "groq::oss"
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000,
+       "pinned": "kilo::flint"
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "kilo::auto",
+      "cls": "rate_short"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000
+      }
+     },
+     {
+      "op": "reportSuccess",
+      "key": "kilo::flint",
+      "usage": {
+       "input": 10,
+       "output": 5
+      }
+     },
+     {
+      "op": "reportSuccess",
+      "key": "kilo::flint",
+      "usage": {
+       "input": 10,
+       "output": 5
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000
+      }
+     },
+     {
+      "op": "reportSuccess",
+      "key": "groq::oss",
+      "usage": {
+       "input": 1,
+       "output": 1
+      }
+     },
+     {
+      "op": "reportSuccess",
+      "key": "groq::oss",
+      "usage": {
+       "input": 1,
+       "output": 1
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 60001
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "groq::oss",
+      "cls": "auth"
+     },
+     {
+      "op": "resetProvider",
+      "provider": "groq"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 200000
+      }
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "restoreCopy"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "kilo::auto"
+    },
+    {
+     "kind": "go",
+     "key": "groq::oss"
+    },
+    {
+     "kind": "go",
+     "key": "kilo::flint"
+    },
+    15000,
+    {
+     "kind": "go",
+     "key": "kilo::flint"
+    },
+    null,
+    null,
+    {
+     "kind": "go",
+     "key": "groq::oss"
+    },
+    null,
+    null,
+    {
+     "kind": "wait",
+     "key": "groq::oss",
+     "waitMs": 60000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "groq::oss"
+    },
+    31536000000,
+    null,
+    {
+     "kind": "go",
+     "key": "groq::oss"
+    },
+    {
+     "kind": "none",
+     "reason": "This conversation is too long for the models that are set up."
+    },
+    [
+     {
+      "provider": "kilo",
+      "minute": 0,
+      "hour": 3,
+      "day": 3,
+      "tokensDay": 30,
+      "cooldownMs": 3539999
+     },
+     {
+      "provider": "groq",
+      "minute": 1,
+      "hour": 3,
+      "day": 3,
+      "tokensDay": 4,
+      "cooldownMs": 0
+     },
+     {
+      "provider": "off",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0
+     }
+    ],
+    true,
+    {
+     "kind": "go",
+     "key": "groq::oss"
+    }
+   ]
+  },
+  {
+   "name": "wait: the route that is free soonest",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "rate_short"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p2::c",
+      "cls": "overloaded"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 10000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 5000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    15000,
+    10000,
+    {
+     "kind": "wait",
+     "key": "p2::c",
+     "waitMs": 10000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p2::c"
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "wait: on a tie the higher rank",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::b",
+      "cls": "server"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    10000,
+    10000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 10000
+    }
+   ]
+  },
+  {
+   "name": "wait: at least 250 ms",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "advance",
+      "ms": 9900
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    10000,
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 250
+    }
+   ]
+  },
+  {
+   "name": "rpm: the window is 60 s",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 3
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 10000
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 10000
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 39999
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 1
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    null,
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    null,
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 40000
+    },
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 250
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "rph: the window is one hour",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rph": 2
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 1800000
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 1800000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    null,
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 1800000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "rpd: the window is 24 hours",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpd": 2
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 3600000
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 82800000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    null,
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 82800000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "a limit counts for every route of the provider",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 2
+        },
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 2
+        },
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::b",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p2::c"
+       ]
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 60000
+    },
+    {
+     "kind": "go",
+     "key": "p2::c"
+    }
+   ]
+  },
+  {
+   "name": "refused requests count against the limits, network errors do not",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 2
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "context"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "aborted"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "bad_request"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    0,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    0,
+    0,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    0,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 60000
+    }
+   ]
+  },
+  {
+   "name": "tpm: the tokens of the last 60 s plus the new input",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "tpm": 1000
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 400,
+       "output": 200
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 400
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 401
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 10000
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 200,
+       "output": 100
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 200
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 800
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 50000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 200
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 60000
+    },
+    null,
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 50000
+    },
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 60000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "tpm: a request larger than the limit still goes when the window is empty",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "tpm": 1000
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 5000
+      }
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 5000,
+       "output": 10
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 5000
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 60000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 5000
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 60000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "tpd: the tokens of the last 24 hours plus the new input",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "tpd": 10000
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 8000,
+       "output": 1000
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1000
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 1001
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 86400000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 5000
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 86400000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "a limit of 0 or less is ignored",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 0,
+         "rph": -1,
+         "tpm": 0
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "the longest of rest and limits decides",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 1
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "model_gone"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    10000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 60000
+    },
+    86400000,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 86400000
+    }
+   ]
+  },
+  {
+   "name": "usage: one row per provider that has a route, in route order",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p3",
+        "model": "d",
+        "key": "p3::d",
+        "providerName": "P3",
+        "modelName": "d",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": false,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 30000
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::b",
+      "cls": "server"
+     },
+     {
+      "op": "advance",
+      "ms": 40000
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p2::c",
+      "usage": {
+       "input": 10,
+       "output": 5
+      }
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "auth"
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "advance",
+      "ms": 3600000
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "advance",
+      "ms": 82800000
+     },
+     {
+      "op": "usage"
+     }
+    ]
+   },
+   "out": [
+    null,
+    [
+     {
+      "provider": "p1",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0
+     },
+     {
+      "provider": "p2",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0
+     },
+     {
+      "provider": "p3",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0
+     }
+    ],
+    null,
+    null,
+    10000,
+    null,
+    null,
+    [
+     {
+      "provider": "p1",
+      "minute": 1,
+      "hour": 2,
+      "day": 2,
+      "tokensDay": 150,
+      "cooldownMs": 0,
+      "lastError": "server"
+     },
+     {
+      "provider": "p2",
+      "minute": 1,
+      "hour": 1,
+      "day": 1,
+      "tokensDay": 15,
+      "cooldownMs": 0
+     },
+     {
+      "provider": "p3",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0
+     }
+    ],
+    31536000000,
+    [
+     {
+      "provider": "p1",
+      "minute": 2,
+      "hour": 3,
+      "day": 3,
+      "tokensDay": 150,
+      "cooldownMs": 31536000000,
+      "lastError": "auth"
+     },
+     {
+      "provider": "p2",
+      "minute": 1,
+      "hour": 1,
+      "day": 1,
+      "tokensDay": 15,
+      "cooldownMs": 0
+     },
+     {
+      "provider": "p3",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0
+     }
+    ],
+    null,
+    [
+     {
+      "provider": "p1",
+      "minute": 0,
+      "hour": 0,
+      "day": 3,
+      "tokensDay": 150,
+      "cooldownMs": 31532400000,
+      "lastError": "auth"
+     },
+     {
+      "provider": "p2",
+      "minute": 0,
+      "hour": 0,
+      "day": 1,
+      "tokensDay": 15,
+      "cooldownMs": 0
+     },
+     {
+      "provider": "p3",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0
+     }
+    ],
+    null,
+    [
+     {
+      "provider": "p1",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 31449600000,
+      "lastError": "auth"
+     },
+     {
+      "provider": "p2",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0
+     },
+     {
+      "provider": "p3",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0
+     }
+    ]
+   ]
+  },
+  {
+   "name": "usage: a provider rests when all its ready routes do",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "server"
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::b",
+      "cls": "model_gone"
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "advance",
+      "ms": 10000
+     },
+     {
+      "op": "usage"
+     }
+    ]
+   },
+   "out": [
+    null,
+    10000,
+    [
+     {
+      "provider": "p1",
+      "minute": 1,
+      "hour": 1,
+      "day": 1,
+      "tokensDay": 0,
+      "cooldownMs": 0,
+      "lastError": "server"
+     }
+    ],
+    86400000,
+    [
+     {
+      "provider": "p1",
+      "minute": 2,
+      "hour": 2,
+      "day": 2,
+      "tokensDay": 0,
+      "cooldownMs": 10000,
+      "lastError": "model_gone"
+     }
+    ],
+    null,
+    [
+     {
+      "provider": "p1",
+      "minute": 2,
+      "hour": 2,
+      "day": 2,
+      "tokensDay": 0,
+      "cooldownMs": 0,
+      "lastError": "model_gone"
+     }
+    ]
+   ]
+  },
+  {
+   "name": "usage: a success clears the last error; context and filtered are shown, aborted is not",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "context"
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "aborted"
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "filtered"
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 1,
+       "output": 1
+      }
+     },
+     {
+      "op": "usage"
+     }
+    ]
+   },
+   "out": [
+    null,
+    0,
+    [
+     {
+      "provider": "p1",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0,
+      "lastError": "context"
+     }
+    ],
+    0,
+    [
+     {
+      "provider": "p1",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0,
+      "lastError": "context"
+     }
+    ],
+    0,
+    [
+     {
+      "provider": "p1",
+      "minute": 0,
+      "hour": 0,
+      "day": 0,
+      "tokensDay": 0,
+      "cooldownMs": 0,
+      "lastError": "filtered"
+     }
+    ],
+    null,
+    [
+     {
+      "provider": "p1",
+      "minute": 1,
+      "hour": 1,
+      "day": 1,
+      "tokensDay": 2,
+      "cooldownMs": 0
+     }
+    ]
+   ]
+  },
+  {
+   "name": "setRoutes keeps the state of keys that stay and drops the rest",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::a",
+      "cls": "model_gone"
+     },
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100,
+       "exclude": [
+        "p2::c"
+       ]
+      }
+     },
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    86400000,
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 86400000
+    },
+    null,
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "setRoutes keeps what a provider has used",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 1
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "setRoutes",
+      "routes": []
+     },
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 1
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    null,
+    null,
+    {
+     "kind": "wait",
+     "key": "p1::a",
+     "waitMs": 60000
+    }
+   ]
+  },
+  {
+   "name": "snapshot: what is stored",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 1000
+     },
+     {
+      "op": "reportFailure",
+      "key": "p2::c",
+      "cls": "rate_short",
+      "retryAfterMs": 12000
+     },
+     {
+      "op": "snapshot"
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    null,
+    12000,
+    {
+     "v": 1,
+     "routes": {
+      "p1::a": {
+       "cooldownUntil": 0,
+       "fails": 0
+      },
+      "p2::c": {
+       "cooldownUntil": 1728036013000,
+       "fails": 1
+      }
+     },
+     "providers": {
+      "p1": {
+       "cooldownUntil": 0,
+       "times": [
+        1728036000000
+       ],
+       "tokens": [
+        [
+         1728036000000,
+         150
+        ]
+       ]
+      },
+      "p2": {
+       "cooldownUntil": 1728036013000,
+       "times": [
+        1728036001000
+       ],
+       "tokens": [],
+       "lastError": "rate_short"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "name": "snapshot and restore: a copy behaves the same",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {
+         "rpm": 2
+        },
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p1",
+        "model": "b",
+        "key": "p1::b",
+        "providerName": "P1",
+        "modelName": "b",
+        "rank": 50,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       },
+       {
+        "provider": "p2",
+        "model": "c",
+        "key": "p2::c",
+        "providerName": "P2",
+        "modelName": "c",
+        "rank": 70,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 100,
+       "output": 50
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p1::b",
+      "cls": "model_gone"
+     },
+     {
+      "op": "reportFailure",
+      "key": "p2::c",
+      "cls": "rate_short",
+      "retryAfterMs": 20000
+     },
+     {
+      "op": "advance",
+      "ms": 5000
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p1::a",
+      "usage": {
+       "input": 10,
+       "output": 10
+      }
+     },
+     {
+      "op": "restoreCopy"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "advance",
+      "ms": 15000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "reportFailure",
+      "key": "p2::c",
+      "cls": "rate_short"
+     },
+     {
+      "op": "restoreCopy"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 40000
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "restoreCopy"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    86400000,
+    20000,
+    null,
+    null,
+    true,
+    {
+     "kind": "wait",
+     "key": "p2::c",
+     "waitMs": 15000
+    },
+    [
+     {
+      "provider": "p1",
+      "minute": 3,
+      "hour": 3,
+      "day": 3,
+      "tokensDay": 170,
+      "cooldownMs": 55000
+     },
+     {
+      "provider": "p2",
+      "minute": 1,
+      "hour": 1,
+      "day": 1,
+      "tokensDay": 0,
+      "cooldownMs": 15000,
+      "lastError": "rate_short"
+     }
+    ],
+    null,
+    {
+     "kind": "go",
+     "key": "p2::c"
+    },
+    30000,
+    true,
+    {
+     "kind": "wait",
+     "key": "p2::c",
+     "waitMs": 30000
+    },
+    null,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    },
+    true,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "restore on an empty router gives an empty router",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "restoreCopy"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "provider": "p1",
+        "model": "a",
+        "key": "p1::a",
+        "providerName": "P1",
+        "modelName": "a",
+        "rank": 90,
+        "context": 0,
+        "maxOutput": 4096,
+        "tools": "native",
+        "limits": {},
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "restoreCopy"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    true,
+    {
+     "kind": "none",
+     "reason": "No model is set up. Add a free key or start a local model."
+    },
+    null,
+    true,
+    {
+     "kind": "go",
+     "key": "p1::a"
+    }
+   ]
+  },
+  {
+   "name": "usage: a full window counts as a rest",
+   "fn": "scenario",
+   "in": {
+    "now": 1728036000000,
+    "steps": [
+     {
+      "op": "setRoutes",
+      "routes": [
+       {
+        "key": "p::m",
+        "provider": "p",
+        "model": "m",
+        "providerName": "P",
+        "modelName": "M",
+        "rank": 50,
+        "context": 100000,
+        "maxOutput": 8000,
+        "tools": "native",
+        "limits": {
+         "rpm": 2
+        },
+        "ready": true,
+        "trains": false
+       }
+      ]
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p::m",
+      "usage": {
+       "input": 10,
+       "output": 5
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 10000
+     },
+     {
+      "op": "reportSuccess",
+      "key": "p::m",
+      "usage": {
+       "input": 10,
+       "output": 5
+      }
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     },
+     {
+      "op": "advance",
+      "ms": 50000
+     },
+     {
+      "op": "usage"
+     },
+     {
+      "op": "pick",
+      "need": {
+       "inputTokens": 100
+      }
+     }
+    ]
+   },
+   "out": [
+    null,
+    null,
+    null,
+    null,
+    [
+     {
+      "provider": "p",
+      "minute": 2,
+      "hour": 2,
+      "day": 2,
+      "tokensDay": 30,
+      "cooldownMs": 50000
+     }
+    ],
+    {
+     "kind": "wait",
+     "key": "p::m",
+     "waitMs": 50000
+    },
+    null,
+    [
+     {
+      "provider": "p",
+      "minute": 1,
+      "hour": 2,
+      "day": 2,
+      "tokensDay": 30,
+      "cooldownMs": 0
+     }
+    ],
+    {
+     "kind": "go",
+     "key": "p::m"
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,903 @@
+{
+ "module": "classify",
+ "cases": [
+  {
+   "name": "network: no answer at all",
+   "fn": "classifyError",
+   "in": {
+    "network": true
+   },
+   "out": {
+    "cls": "network"
+   }
+  },
+  {
+   "name": "network wins over everything else",
+   "fn": "classifyError",
+   "in": {
+    "network": true,
+    "status": 429,
+    "body": "rate limit",
+    "retryAfterSec": 5
+   },
+   "out": {
+    "cls": "network",
+    "retryAfterMs": 5000
+   }
+  },
+  {
+   "name": "network false is not a network error",
+   "fn": "classifyError",
+   "in": {
+    "network": false,
+    "status": 500
+   },
+   "out": {
+    "cls": "server"
+   }
+  },
+  {
+   "name": "context: status 413",
+   "fn": "classifyError",
+   "in": {
+    "status": 413
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "context: body mentions \"context length\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Error: the context length was hit."
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "context: body mentions \"context window\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Error: the context window was hit."
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "context: body mentions \"maximum context\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Error: the maximum context was hit."
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "context: body mentions \"too many tokens\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Error: the too many tokens was hit."
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "context: body mentions \"prompt is too long\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Error: the prompt is too long was hit."
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "context: body mentions \"reduce the length\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Error: the reduce the length was hit."
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "context: matched in any letter case",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "CONTEXT WINDOW exceeded"
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "context comes before the rate rule",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "body": "context length exceeded, too many requests"
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "context comes before the auth rule",
+   "fn": "classifyError",
+   "in": {
+    "status": 401,
+    "body": "prompt is too long"
+   },
+   "out": {
+    "cls": "context"
+   }
+  },
+  {
+   "name": "rate_short: status 429, no body",
+   "fn": "classifyError",
+   "in": {
+    "status": 429
+   },
+   "out": {
+    "cls": "rate_short"
+   }
+  },
+  {
+   "name": "rate_short: retry-after of 12 s",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "retryAfterSec": 12
+   },
+   "out": {
+    "cls": "rate_short",
+    "retryAfterMs": 12000
+   }
+  },
+  {
+   "name": "rate_short: retry-after of exactly 120 s",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "retryAfterSec": 120
+   },
+   "out": {
+    "cls": "rate_short",
+    "retryAfterMs": 120000
+   }
+  },
+  {
+   "name": "rate_long: retry-after above 120 s",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "retryAfterSec": 121
+   },
+   "out": {
+    "cls": "rate_long",
+    "retryAfterMs": 121000
+   }
+  },
+  {
+   "name": "rate_long: body mentions \"daily\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "body": "You hit the daily limit."
+   },
+   "out": {
+    "cls": "rate_long"
+   }
+  },
+  {
+   "name": "rate_long: body mentions \"per day\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "body": "You hit the per day limit."
+   },
+   "out": {
+    "cls": "rate_long"
+   }
+  },
+  {
+   "name": "rate_long: body mentions \"quota\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "body": "You hit the quota limit."
+   },
+   "out": {
+    "cls": "rate_long"
+   }
+  },
+  {
+   "name": "rate_long: body mentions \"monthly\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "body": "You hit the monthly limit."
+   },
+   "out": {
+    "cls": "rate_long"
+   }
+  },
+  {
+   "name": "rate_long: \"per-day\" with a hyphen counts too",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "body": "Rate limit exceeded: free-models-per-day."
+   },
+   "out": {
+    "cls": "rate_long"
+   }
+  },
+  {
+   "name": "rate_short: status 403 with \"rate limit\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 403,
+    "body": "Rate limit exceeded"
+   },
+   "out": {
+    "cls": "rate_short"
+   }
+  },
+  {
+   "name": "rate_short: status 403 with \"too many requests\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 403,
+    "body": "Too Many Requests"
+   },
+   "out": {
+    "cls": "rate_short"
+   }
+  },
+  {
+   "name": "rate_long: status 403 with \"too many requests\" and \"daily\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 403,
+    "body": "too many requests today, daily cap reached"
+   },
+   "out": {
+    "cls": "rate_long"
+   }
+  },
+  {
+   "name": "status 400 with \"rate limit\" is not a rate limit",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "rate limit"
+   },
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "rate rule comes before payment: 429 with insufficient_quota",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "body": "insufficient_quota: check your plan and billing details"
+   },
+   "out": {
+    "cls": "rate_long"
+   }
+  },
+  {
+   "name": "auth: status 401",
+   "fn": "classifyError",
+   "in": {
+    "status": 401
+   },
+   "out": {
+    "cls": "auth"
+   }
+  },
+  {
+   "name": "auth: status 403 without rate words",
+   "fn": "classifyError",
+   "in": {
+    "status": 403,
+    "body": "Forbidden"
+   },
+   "out": {
+    "cls": "auth"
+   }
+  },
+  {
+   "name": "auth: status 400 and body mentions \"api key\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Bad api key given"
+   },
+   "out": {
+    "cls": "auth"
+   }
+  },
+  {
+   "name": "auth: status 400 and body mentions \"api_key\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Bad api_key given"
+   },
+   "out": {
+    "cls": "auth"
+   }
+  },
+  {
+   "name": "auth: status 400 and body mentions \"apikey\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Bad apikey given"
+   },
+   "out": {
+    "cls": "auth"
+   }
+  },
+  {
+   "name": "auth: status 400 and body mentions \"unauthorized\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Bad unauthorized given"
+   },
+   "out": {
+    "cls": "auth"
+   }
+  },
+  {
+   "name": "auth: status 400 and body mentions \"invalid token\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Bad invalid token given"
+   },
+   "out": {
+    "cls": "auth"
+   }
+  },
+  {
+   "name": "auth: status 400 without those words is a bad request",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "invalid request"
+   },
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "auth words with status 500 are a server error",
+   "fn": "classifyError",
+   "in": {
+    "status": 500,
+    "body": "invalid api key"
+   },
+   "out": {
+    "cls": "server"
+   }
+  },
+  {
+   "name": "auth comes before payment: 403 with insufficient credits",
+   "fn": "classifyError",
+   "in": {
+    "status": 403,
+    "body": "insufficient credits"
+   },
+   "out": {
+    "cls": "auth"
+   }
+  },
+  {
+   "name": "payment: status 402",
+   "fn": "classifyError",
+   "in": {
+    "status": 402
+   },
+   "out": {
+    "cls": "payment"
+   }
+  },
+  {
+   "name": "payment: insufficient credit",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Insufficient credit to run this model"
+   },
+   "out": {
+    "cls": "payment"
+   }
+  },
+  {
+   "name": "payment: insufficient balance",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "insufficient balance"
+   },
+   "out": {
+    "cls": "payment"
+   }
+  },
+  {
+   "name": "payment: insufficient quota",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "insufficient quota"
+   },
+   "out": {
+    "cls": "payment"
+   }
+  },
+  {
+   "name": "payment: billing",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Please check your billing details"
+   },
+   "out": {
+    "cls": "payment"
+   }
+  },
+  {
+   "name": "insufficient alone is not payment",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "insufficient permissions for this request"
+   },
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "payment comes before model_gone",
+   "fn": "classifyError",
+   "in": {
+    "status": 402,
+    "body": "model does not exist"
+   },
+   "out": {
+    "cls": "payment"
+   }
+  },
+  {
+   "name": "model_gone: status 404",
+   "fn": "classifyError",
+   "in": {
+    "status": 404
+   },
+   "out": {
+    "cls": "model_gone"
+   }
+  },
+  {
+   "name": "model_gone: body mentions \"model_not_found\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "error: model_not_found"
+   },
+   "out": {
+    "cls": "model_gone"
+   }
+  },
+  {
+   "name": "model_gone: body mentions \"does not exist\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "error: does not exist"
+   },
+   "out": {
+    "cls": "model_gone"
+   }
+  },
+  {
+   "name": "model_gone: body mentions \"no such model\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "error: no such model"
+   },
+   "out": {
+    "cls": "model_gone"
+   }
+  },
+  {
+   "name": "model_gone: body mentions \"not a valid model\"",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "error: not a valid model"
+   },
+   "out": {
+    "cls": "model_gone"
+   }
+  },
+  {
+   "name": "model_gone comes before filtered",
+   "fn": "classifyError",
+   "in": {
+    "status": 404,
+    "body": "content_filter"
+   },
+   "out": {
+    "cls": "model_gone"
+   }
+  },
+  {
+   "name": "filtered: content_filter",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "{\"error\":{\"code\":\"content_filter\"}}"
+   },
+   "out": {
+    "cls": "filtered"
+   }
+  },
+  {
+   "name": "filtered: content policy",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "This violates our content policy"
+   },
+   "out": {
+    "cls": "filtered"
+   }
+  },
+  {
+   "name": "filtered: safety and blocked",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "Blocked by safety settings"
+   },
+   "out": {
+    "cls": "filtered"
+   }
+  },
+  {
+   "name": "safety alone is not filtered",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "safety first"
+   },
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "blocked alone is not filtered",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "request blocked"
+   },
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "filtered comes before overloaded",
+   "fn": "classifyError",
+   "in": {
+    "status": 503,
+    "body": "content policy"
+   },
+   "out": {
+    "cls": "filtered"
+   }
+  },
+  {
+   "name": "overloaded: status 408",
+   "fn": "classifyError",
+   "in": {
+    "status": 408
+   },
+   "out": {
+    "cls": "overloaded"
+   }
+  },
+  {
+   "name": "overloaded: status 503",
+   "fn": "classifyError",
+   "in": {
+    "status": 503
+   },
+   "out": {
+    "cls": "overloaded"
+   }
+  },
+  {
+   "name": "overloaded: status 504",
+   "fn": "classifyError",
+   "in": {
+    "status": 504
+   },
+   "out": {
+    "cls": "overloaded"
+   }
+  },
+  {
+   "name": "overloaded: status 524",
+   "fn": "classifyError",
+   "in": {
+    "status": 524
+   },
+   "out": {
+    "cls": "overloaded"
+   }
+  },
+  {
+   "name": "overloaded: status 529",
+   "fn": "classifyError",
+   "in": {
+    "status": 529
+   },
+   "out": {
+    "cls": "overloaded"
+   }
+  },
+  {
+   "name": "overloaded: body says so, status 500",
+   "fn": "classifyError",
+   "in": {
+    "status": 500,
+    "body": "The model is overloaded"
+   },
+   "out": {
+    "cls": "overloaded"
+   }
+  },
+  {
+   "name": "overloaded: body says so, no status",
+   "fn": "classifyError",
+   "in": {
+    "body": "Engine overloaded, try later"
+   },
+   "out": {
+    "cls": "overloaded"
+   }
+  },
+  {
+   "name": "overloaded with retry-after",
+   "fn": "classifyError",
+   "in": {
+    "status": 503,
+    "retryAfterSec": 30
+   },
+   "out": {
+    "cls": "overloaded",
+    "retryAfterMs": 30000
+   }
+  },
+  {
+   "name": "server: status 500",
+   "fn": "classifyError",
+   "in": {
+    "status": 500
+   },
+   "out": {
+    "cls": "server"
+   }
+  },
+  {
+   "name": "server: status 502",
+   "fn": "classifyError",
+   "in": {
+    "status": 502
+   },
+   "out": {
+    "cls": "server"
+   }
+  },
+  {
+   "name": "server: status 599",
+   "fn": "classifyError",
+   "in": {
+    "status": 599
+   },
+   "out": {
+    "cls": "server"
+   }
+  },
+  {
+   "name": "bad_request: status 400",
+   "fn": "classifyError",
+   "in": {
+    "status": 400,
+    "body": "messages must be an array"
+   },
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "bad_request: status 422",
+   "fn": "classifyError",
+   "in": {
+    "status": 422
+   },
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "bad_request: status 600",
+   "fn": "classifyError",
+   "in": {
+    "status": 600
+   },
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "bad_request: nothing known",
+   "fn": "classifyError",
+   "in": {},
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "bad_request: status 200 with an odd body",
+   "fn": "classifyError",
+   "in": {
+    "status": 200,
+    "body": "ok"
+   },
+   "out": {
+    "cls": "bad_request"
+   }
+  },
+  {
+   "name": "retry-after 0 is given back as 0",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "retryAfterSec": 0
+   },
+   "out": {
+    "cls": "rate_short",
+    "retryAfterMs": 0
+   }
+  },
+  {
+   "name": "a negative retry-after is ignored",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "retryAfterSec": -5
+   },
+   "out": {
+    "cls": "rate_short"
+   }
+  },
+  {
+   "name": "retry-after with a fraction",
+   "fn": "classifyError",
+   "in": {
+    "status": 429,
+    "retryAfterSec": 1.5
+   },
+   "out": {
+    "cls": "rate_short",
+    "retryAfterMs": 1500
+   }
+  },
+  {
+   "name": "retry-after is passed on for any class",
+   "fn": "classifyError",
+   "in": {
+    "status": 500,
+    "retryAfterSec": 7
+   },
+   "out": {
+    "cls": "server",
+    "retryAfterMs": 7000
+   }
+  },
+  {
+   "name": "no tools: tool calling is not supported",
+   "fn": "mentionsNoTools",
+   "in": {
+    "body": "`tool calling` is not supported with this model"
+   },
+   "out": true
+  },
+  {
+   "name": "no tools: does not support function calling",
+   "fn": "mentionsNoTools",
+   "in": {
+    "body": "This model does not support function calling"
+   },
+   "out": true
+  },
+  {
+   "name": "no tools: tools are unsupported",
+   "fn": "mentionsNoTools",
+   "in": {
+    "body": "tools are unsupported"
+   },
+   "out": true
+  },
+  {
+   "name": "no tools: function calling is not available",
+   "fn": "mentionsNoTools",
+   "in": {
+    "body": "Function calling is not available for this model"
+   },
+   "out": true
+  },
+  {
+   "name": "no tools: upper case",
+   "fn": "mentionsNoTools",
+   "in": {
+    "body": "TOOLS NOT SUPPORTED"
+   },
+   "out": true
+  },
+  {
+   "name": "no tools: tool_choice is unsupported",
+   "fn": "mentionsNoTools",
+   "in": {
+    "body": "{\"error\":\"tool_choice is unsupported\"}"
+   },
+   "out": true
+  },
+  {
+   "name": "a tool word alone is not enough",
+   "fn": "mentionsNoTools",
+   "in": {
+    "body": "tool call failed"
+   },
+   "out": false
+  },
+  {
+   "name": "not supported alone is not enough",
+   "fn": "mentionsNoTools",
+   "in": {
+    "body": "streaming is not supported"
+   },
+   "out": false
+  },
+  {
+   "name": "empty body",
+   "fn": "mentionsNoTools",
+   "in": {
+    "body": ""
+   },
+   "out": false
+  }
+ ]
+}

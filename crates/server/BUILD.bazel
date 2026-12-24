@@ -1,0 +1,22 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary", "rattle_test")
+
+# The Unlimited Code self-host server: one optimized x86-64 Linux executable that serves
+# the built page from a folder and answers the bridge API (docs/BRIDGE_API.md) for the
+# project folder. It has no shell and no provider proxy; tools/bridge.mjs has those.
+rattle_binary(
+    name = "unlimited_code",
+    o3 = True,
+    deps = [
+        "@rattle//library/std",
+        "//crates/json:uc_json",
+        "//crates/paths:uc_paths",
+        "//crates/edit:uc_edit",
+    ],
+)
+
+# bazel test //crates/server:unlimited_code_test
+rattle_test(
+    name = "unlimited_code_test",
+    size = "small",
+    crate = ":unlimited_code",
+)

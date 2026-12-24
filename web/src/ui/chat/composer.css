@@ -1,0 +1,293 @@
+.chat-composer {
+  position: relative;
+  flex: none;
+  padding: 0 var(--s-3) var(--s-3);
+}
+.chat-composer-box {
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-l);
+  background: var(--bg-2);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.chat-composer-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.chat-composer-top {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--s-2);
+  padding: 6px 6px 0 6px;
+}
+.chat-composer-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  resize: none;
+  padding: 7px 6px;
+  border: 0;
+  outline: none;
+  background: none;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-y: hidden;
+}
+.chat-composer-input::placeholder {
+  color: var(--chat-faint);
+  opacity: 1;
+}
+.chat-send {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  transition: background 0.15s, transform 0.1s;
+}
+/* the light theme's accent is too pale under white; its darker step is used instead */
+:root[data-theme='light'] .chat-send:not(:disabled):not(.stop) {
+  background: var(--accent-2);
+}
+:root[data-theme='light'] .chat-send:not(:disabled):not(.stop):hover {
+  filter: brightness(0.94);
+}
+.chat-send:hover:not(:disabled) {
+  background: var(--accent-2);
+}
+.chat-send:active:not(:disabled) {
+  transform: scale(0.94);
+}
+.chat-send:disabled {
+  background: var(--bg-3);
+  color: var(--text-3);
+  opacity: 1;
+}
+.chat-send.stop {
+  background: var(--text);
+  color: var(--bg);
+}
+.chat-send.stop:hover {
+  background: var(--text-2);
+}
+.chat-composer-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 4px 6px 6px;
+  min-width: 0;
+}
+.chat-mode {
+  flex: none;
+  background: none;
+  padding: 0;
+  gap: 0;
+}
+.chat-mode .chat-seg-item {
+  min-width: 0;
+  height: 28px;
+  padding: 0 9px;
+  font-size: 12.5px;
+}
+.chat-mode .chat-seg-item[aria-checked='true'] {
+  background: var(--bg-3);
+  box-shadow: none;
+}
+.chat-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 28px;
+  margin-left: auto;
+  padding: 0 8px;
+  border-radius: var(--r-s);
+  color: var(--text-2);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.chat-model span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-model svg {
+  flex: none;
+}
+.chat-model:hover,
+.chat-at:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.chat-at {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-s);
+  color: var(--text-2);
+}
+
+/* a short word from the composer; floats, so nothing below it moves */
+.chat-hint {
+  position: absolute;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: calc(100% + 2px);
+  z-index: 3;
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--s-3));
+  margin: 0 auto;
+  padding: 6px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-m);
+  background: var(--bg-3);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  text-align: center;
+  pointer-events: none;
+  animation: chat-hint 0.16s var(--ease);
+}
+@keyframes chat-hint {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+/* the @ file list and the / command list, attached above the box */
+.chat-picker {
+  position: absolute;
+  left: var(--s-3);
+  right: var(--s-3);
+  bottom: calc(100% + 4px);
+  z-index: 4;
+  max-height: min(264px, 42dvh);
+  padding: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-m);
+  background: var(--bg-2);
+  box-shadow: var(--shadow);
+}
+.chat-pick {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 30px;
+  padding: 3px 8px;
+  border-radius: var(--r-s);
+  cursor: pointer;
+  font-size: 13px;
+}
+.chat-pick[aria-selected='true'] {
+  background: var(--bg-3);
+}
+.chat-pick > svg {
+  flex: none;
+  color: var(--chat-faint);
+}
+.chat-pick-path {
+  display: inline-flex;
+  min-width: 0;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+/* long paths keep the file name in view: the folders give way first */
+.chat-pick-dir {
+  flex: 0 1000 auto;
+  min-width: 2ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-pick-base {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+.chat-pick-path b {
+  color: var(--text);
+  font-weight: 700;
+}
+.chat-pick-cmd {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.chat-pick-cmd i {
+  color: var(--chat-faint);
+  font-style: normal;
+  font-weight: 400;
+}
+.chat-pick-about {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-2);
+  text-align: right;
+}
+.chat-picker-none {
+  padding: 8px;
+  color: var(--chat-faint);
+  font-size: 13px;
+}
+@container chat (max-width: 440px) {
+  .chat-pick:has(.chat-pick-about) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+    padding-block: 5px;
+  }
+  .chat-pick-about {
+    flex: none;
+    max-width: 100%;
+    white-space: normal;
+    text-align: left;
+    font-size: 12.5px;
+  }
+}
+
+@media (pointer: coarse) {
+  .chat-composer-input {
+    padding: 11px 6px;
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .chat-send {
+    width: var(--tap);
+    height: var(--tap);
+  }
+  .chat-composer-top {
+    padding: 4px 4px 0 6px;
+  }
+  .chat-composer-tools {
+    gap: var(--s-1);
+    padding: 0 4px 4px;
+  }
+  .chat-mode .chat-seg-item {
+    min-width: var(--tap);
+    height: var(--tap);
+    padding: 0 10px;
+    font-size: 14px;
+  }
+  .chat-model,
+  .chat-at {
+    height: var(--tap);
+    font-size: 14px;
+  }
+  .chat-at {
+    width: var(--tap);
+  }
+  .chat-pick {
+    min-height: var(--tap);
+  }
+}

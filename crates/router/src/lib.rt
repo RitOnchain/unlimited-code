@@ -1,0 +1,970 @@
+//! The never-ending router: which free route answers the next request, and when a resting
+//! one is free again. It also sorts a failed request into the few classes the router knows
+//! how to react to. Built by @RitOnchain (https://x.com/RitOnchain).
+//!
+//! This is the Rattle side of web/src/engine/classify.ts and router.ts, in the same order
+//! and with the same names. Both follow docs/ENGINE.md, sections 7 and 8, and pass the
+//! same test vectors (web/tests/vectors/, mirrored by hand under tests/src/).
+//!
+//! The router holds no clock and makes no network calls. The page hands its router a
+//! `now()` function. Here the caller passes the time, in milliseconds, to each call that
+//! needs it: `pick`, `report_success`, `report_failure` and `usage`.
+//!
+//! Times and rests are whole milliseconds in a `u64` and counts are `usize`, as in
+//! uc_types. Sums and the ends of rests saturate, so a stored snapshot with absurd numbers
+//! cannot overflow and stop the program.
+
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use uc_json::Value;
+use uc_types::{ErrorClass, Limits, PickResult, ProviderUsage, RouteInfo, Usage};
+
+// ---------- errors (web/src/engine/classify.ts, ENGINE.md section 7) ----------
+
+/// What is known about a request that failed.
+pub struct ErrorFacts {
+    /// the HTTP status, when the provider answered
+    pub status: Option<u32>,
+    /// the error body, or "" when there is none
+    pub body: String,
+    /// the Retry-After header in seconds, when it was a number
+    pub retry_after_sec: Option<f64>,
+    /// no answer at all: offline, DNS, or blocked by the browser
+    pub network: bool,
+}
+
+/// The class of a failed request, and how long the provider asked to wait.
+pub struct Classified {
+    pub cls: ErrorClass,
+    pub retry_after_ms: Option<u64>,
+}
+
+/// Whether `text` holds `word` somewhere.
+fn includes(text: &str, word: &str) -> bool {
+    let t = text.as_bytes();
+    let w = word.as_bytes();
+    if w.len() > t.len() {
+        return false;
+    }
+    let mut i: usize = 0;
+    while i <= t.len() - w.len() {
+        let mut k: usize = 0;
+        while k < w.len() && t[i + k] == w[k] {
+            k += 1;
+        }
+        if k == w.len() {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether `text` holds one of the words.
+fn has(text: &str, words: &[&str]) -> bool {
+    let mut i: usize = 0;
+    while i < words.len() {
+        if includes(text, words[i]) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+fn done(cls: ErrorClass, retry_after_ms: Option<u64>) -> Classified {
+    Classified { cls, retry_after_ms }
+}
+
+pub fn classify_error(facts: &ErrorFacts) -> Classified {
+    let status: u32 = match facts.status {
+        Some(code) => code,
+        None => 0,
+    };
+    let lowered = facts.body.as_str().to_lowercase();
+    let body = lowered.as_str();
+    // A wait that is not a number (a date, say) fails the test and gives no wait.
+    let retry_after_ms: Option<u64> = match facts.retry_after_sec {
+        Some(sec) => {
+            if sec >= 0.0 {
+                Some((sec * 1000.0).round() as u64)
+            } else {
+                None
+            }
+        }
+        None => None,
+    };
+
+    if facts.network {
+        return done(ErrorClass::Network, retry_after_ms);
+    }
+
+    if status == 413 || has(body, &["context length", "context window", "maximum context", "too many tokens", "prompt is too long", "reduce the length"]) {
+        return done(ErrorClass::Context, retry_after_ms);
+    }
+
+    if status == 429 || (status == 403 && has(body, &["rate limit", "too many requests"])) {
+        let asked_long = match facts.retry_after_sec {
+            Some(sec) => sec > 120.0,
+            None => false,
+        };
+        let long = asked_long || has(body, &["daily", "per day", "per-day", "quota", "monthly"]);
+        return done(if long { ErrorClass::RateLong } else { ErrorClass::RateShort }, retry_after_ms);
+    }
+
+    if status == 401 || status == 403 || (status == 400 && has(body, &["api key", "api_key", "apikey", "unauthorized", "invalid token"])) {
+        return done(ErrorClass::Auth, retry_after_ms);
+    }
+
+    if status == 402 || (includes(body, "insufficient") && has(body, &["credit", "balance", "quota"])) || includes(body, "billing") {
+        return done(ErrorClass::Payment, retry_after_ms);
+    }
+
+    if status == 404 || has(body, &["model_not_found", "does not exist", "no such model", "not a valid model"]) {
+        return done(ErrorClass::ModelGone, retry_after_ms);
+    }
+
+    if has(body, &["content_filter", "content policy"]) || (includes(body, "safety") && includes(body, "blocked")) {
+        return done(ErrorClass::Filtered, retry_after_ms);
+    }
+
+    if status == 408 || status == 503 || status == 504 || status == 524 || status == 529 || includes(body, "overloaded") {
+        return done(ErrorClass::Overloaded, retry_after_ms);
+    }
+
+    if status >= 500 && status <= 599 {
+        return done(ErrorClass::Server, retry_after_ms);
+    }
+
+    done(ErrorClass::BadRequest, retry_after_ms)
+}
+
+/// True when a provider says this model cannot use tools. The client then switches to the
+/// text tool protocol.
+pub fn mentions_no_tools(body_text: &str) -> bool {
+    let lowered = body_text.to_lowercase();
+    let body = lowered.as_str();
+    has(body, &["tool", "function"]) && has(body, &["not supported", "unsupported", "does not support", "not available"])
+}
+
+// ---------- router (web/src/engine/router.ts, ENGINE.md section 8) ----------
+
+const SECOND: u64 = 1000;
+const MINUTE: u64 = 60 * SECOND;
+const HOUR: u64 = 60 * MINUTE;
+const DAY: u64 = 24 * HOUR;
+/// how long a wrong key rests a provider; cleared when the key changes
+const UNTIL_FIXED: u64 = 365 * DAY;
+const MAX_TIMES: usize = 5000;
+
+#[derive(Copy, Clone)]
+pub struct RouteState {
+    pub cooldown_until: u64,
+    /// failures in a row
+    pub fails: u32,
+}
+
+#[derive(Clone)]
+pub struct ProviderState {
+    pub cooldown_until: u64,
+    /// when each request of the last 24 hours was sent, oldest first
+    pub times: Vec<u64>,
+    /// (time, tokens) of each answered request of the last 24 hours, oldest first
+    pub tokens: Vec<(u64, usize)>,
+    pub last_error: Option<ErrorClass>,
+}
+
+/// What the router remembers, to be stored and loaded again. `routes` and `providers` are
+/// in the order their states were made.
+pub struct RouterSnapshot {
+    /// the version of this layout: 1
+    pub v: u32,
+    pub routes: Vec<(String, RouteState)>,
+    pub providers: Vec<(String, ProviderState)>,
+}
+
+pub struct PickNeed {
+    /// estimated size of the request
+    pub input_tokens: usize,
+    /// a route key the user chose; when it can be used it is the only candidate
+    pub pinned: Option<String>,
+    /// the route in use, preferred while it is free
+    pub current: Option<String>,
+    /// route keys to leave out for now
+    pub exclude: Vec<String>,
+}
+
+const NO_ROUTE: &str = "No model is set up. Add a free key or start a local model.";
+const TOO_LONG: &str = "This conversation is too long for the models that are set up.";
+
+fn larger(a: u64, b: u64) -> u64 {
+    if a > b { a } else { b }
+}
+
+fn smaller(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
+
+/// `base`, doubled for every failure after the first (20 times at most), up to `cap`.
+fn backoff(base: u64, fails: u32, cap: u64) -> u64 {
+    let mut doublings: u32 = if fails > 0 { fails - 1 } else { 0 };
+    if doublings > 20 {
+        doublings = 20;
+    }
+    let mut rest = base;
+    let mut k: u32 = 0;
+    while k < doublings {
+        rest = rest.saturating_mul(2);
+        k += 1;
+    }
+    smaller(cap, rest)
+}
+
+fn next_utc_midnight(now: u64) -> u64 {
+    (now / DAY).saturating_add(1).saturating_mul(DAY)
+}
+
+/// Whether the list holds `key`: a Set's `has`.
+fn has_key(list: &[String], key: &str) -> bool {
+    let mut i: usize = 0;
+    while i < list.len() {
+        if list[i].as_str() == key {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether a key that may be absent is `key`.
+fn is_key(wanted: &Option<String>, key: &str) -> bool {
+    match wanted {
+        Some(k) => k.as_str() == key,
+        None => false,
+    }
+}
+
+/// Whether key `a` sorts before key `b`, byte by byte.
+fn key_before(a: &str, b: &str) -> bool {
+    let x = a.as_bytes();
+    let y = b.as_bytes();
+    let mut i: usize = 0;
+    while i < x.len() && i < y.len() {
+        if x[i] != y[i] {
+            return x[i] < y[i];
+        }
+        i += 1;
+    }
+    x.len() < y.len()
+}
+
+/// Sets the state of a route. A key that is listed keeps its place: a Map's `set`.
+fn set_route(list: &mut Vec<(String, RouteState)>, key: &str, state: RouteState) {
+    let mut i: usize = 0;
+    while i < list.len() {
+        if list[i].0.as_str() == key {
+            list[i].1 = state;
+            return;
+        }
+        i += 1;
+    }
+    list.push((String::from(key), state));
+}
+
+/// Sets the state of a provider. An id that is listed keeps its place: a Map's `set`.
+fn set_provider(list: &mut Vec<(String, ProviderState)>, id: &str, state: ProviderState) {
+    let mut i: usize = 0;
+    while i < list.len() {
+        if list[i].0.as_str() == id {
+            list[i].1 = state;
+            return;
+        }
+        i += 1;
+    }
+    list.push((String::from(id), state));
+}
+
+/// Sets the time a route is free at. A key that is listed keeps its place: a Map's `set`.
+fn set_time(list: &mut Vec<(String, u64)>, key: &str, at: u64) {
+    let mut i: usize = 0;
+    while i < list.len() {
+        if list[i].0.as_str() == key {
+            list[i].1 = at;
+            return;
+        }
+        i += 1;
+    }
+    list.push((String::from(key), at));
+}
+
+/// The time a route is free at, or 0 for a key that was never set.
+fn time_of(list: &[(String, u64)], key: &str) -> u64 {
+    let mut i: usize = 0;
+    while i < list.len() {
+        if list[i].0.as_str() == key {
+            return list[i].1;
+        }
+        i += 1;
+    }
+    0
+}
+
+pub struct Router {
+    routes: Vec<RouteInfo>,
+    /// route key and state, in the order the states were made
+    route_state: Vec<(String, RouteState)>,
+    /// provider id and state, in the order the states were made
+    provider_state: Vec<(String, ProviderState)>,
+}
+
+impl Router {
+    pub fn new() -> Router {
+        Router { routes: Vec::new(), route_state: Vec::new(), provider_state: Vec::new() }
+    }
+
+    /// Replaces the list of routes. State of routes that stay is kept.
+    pub fn set_routes(&mut self, routes: &[RouteInfo]) {
+        let mut copy: Vec<RouteInfo> = Vec::new();
+        let mut keep: Vec<String> = Vec::new();
+        let mut i: usize = 0;
+        while i < routes.len() {
+            copy.push(routes[i].clone());
+            keep.push(routes[i].key.clone());
+            i += 1;
+        }
+        self.routes = copy;
+        let mut kept: Vec<(String, RouteState)> = Vec::new();
+        let mut s: usize = 0;
+        while s < self.route_state.len() {
+            if has_key(&keep, self.route_state[s].0.as_str()) {
+                kept.push((self.route_state[s].0.clone(), self.route_state[s].1));
+            }
+            s += 1;
+        }
+        self.route_state = kept;
+    }
+
+    pub fn pick(&mut self, need: &PickNeed, now: u64) -> PickResult {
+        let mut ready: usize = 0;
+        // Routes are named by their place in `self.routes`.
+        let mut candidates: Vec<usize> = Vec::new();
+        let mut i: usize = 0;
+        while i < self.routes.len() {
+            let r = &self.routes[i];
+            if r.ready {
+                ready += 1;
+                let fits = r.context == 0 || r.context >= need.input_tokens.saturating_add(1024);
+                if !has_key(&need.exclude, r.key.as_str()) && fits {
+                    candidates.push(i);
+                }
+            }
+            i += 1;
+        }
+        if let Some(wanted) = &need.pinned {
+            let mut pinned: Option<usize> = None;
+            let mut c: usize = 0;
+            while c < candidates.len() && pinned.is_none() {
+                if self.routes[candidates[c]].key.as_str() == wanted.as_str() {
+                    pinned = Some(candidates[c]);
+                }
+                c += 1;
+            }
+            if let Some(only) = pinned {
+                candidates = Vec::new();
+                candidates.push(only);
+            }
+        }
+        if candidates.len() == 0 {
+            let reason = if ready == 0 { NO_ROUTE } else { TOO_LONG };
+            return PickResult::None { reason: String::from(reason) };
+        }
+
+        let mut free_at: Vec<(String, u64)> = Vec::new();
+        let mut c: usize = 0;
+        while c < candidates.len() {
+            let at = self.free_at(candidates[c], need.input_tokens, now);
+            set_time(&mut free_at, self.routes[candidates[c]].key.as_str(), at);
+            c += 1;
+        }
+        let mut free: Vec<usize> = Vec::new();
+        c = 0;
+        while c < candidates.len() {
+            if time_of(&free_at, self.routes[candidates[c]].key.as_str()) <= now {
+                free.push(candidates[c]);
+            }
+            c += 1;
+        }
+
+        if free.len() > 0 {
+            // The route a stable sort would put first: the earliest one that no other
+            // route sorts before.
+            let mut first = free[0];
+            let mut f: usize = 1;
+            while f < free.len() {
+                if self.sorts_before(free[f], first, &need.current) {
+                    first = free[f];
+                }
+                f += 1;
+            }
+            return PickResult::Go { route: self.routes[first].clone() };
+        }
+
+        let mut best = candidates[0];
+        c = 0;
+        while c < candidates.len() {
+            let r = candidates[c];
+            let t = time_of(&free_at, self.routes[r].key.as_str());
+            let bt = time_of(&free_at, self.routes[best].key.as_str());
+            if t < bt || (t == bt && self.routes[r].rank > self.routes[best].rank) {
+                best = r;
+            }
+            c += 1;
+        }
+        let wait = time_of(&free_at, self.routes[best].key.as_str()).saturating_sub(now);
+        PickResult::Wait { route: self.routes[best].clone(), wait_ms: larger(250, wait) }
+    }
+
+    /// Whether route `a` sorts before route `b` among the free ones: the route in use, then
+    /// rank high to low, then failures low to high, then key.
+    fn sorts_before(&self, a: usize, b: usize, current: &Option<String>) -> bool {
+        let ra = &self.routes[a];
+        let rb = &self.routes[b];
+        let ca = is_key(current, ra.key.as_str());
+        let cb = is_key(current, rb.key.as_str());
+        if ca != cb {
+            return ca;
+        }
+        if ra.rank != rb.rank {
+            return ra.rank > rb.rank;
+        }
+        let fa = self.fails_of(ra.key.as_str());
+        let fb = self.fails_of(rb.key.as_str());
+        if fa != fb {
+            return fa < fb;
+        }
+        key_before(ra.key.as_str(), rb.key.as_str())
+    }
+
+    /// The failures in a row of a route, 0 when it has no state yet.
+    fn fails_of(&self, key: &str) -> u32 {
+        let mut i: usize = 0;
+        while i < self.route_state.len() {
+            if self.route_state[i].0.as_str() == key {
+                return self.route_state[i].1.fails;
+            }
+            i += 1;
+        }
+        0
+    }
+
+    pub fn report_success(&mut self, key: &str, usage: Usage, now: u64) {
+        let r = self.route(key);
+        self.route_state[r].1.fails = 0;
+        let p = self.provider(provider_of(key));
+        self.provider_state[p].1.last_error = None;
+        self.provider_state[p].1.times.push(now);
+        self.provider_state[p].1.tokens.push((now, usage.input.saturating_add(usage.output)));
+        trim(&mut self.provider_state[p].1, now);
+    }
+
+    /// Records a failure and returns how long the route now rests, in ms.
+    pub fn report_failure(&mut self, key: &str, cls: ErrorClass, retry_after_ms: Option<u64>, now: u64) -> u64 {
+        let r = self.route(key);
+        let p = self.provider(provider_of(key));
+        if cls == ErrorClass::Aborted || cls == ErrorClass::Context || cls == ErrorClass::Filtered {
+            if cls != ErrorClass::Aborted {
+                self.provider_state[p].1.last_error = Some(cls);
+            }
+            return 0;
+        }
+        let fails = self.route_state[r].1.fails.saturating_add(1);
+        self.route_state[r].1.fails = fails;
+        self.provider_state[p].1.last_error = Some(cls);
+        let mut cooldown: u64 = 0;
+        let mut whole_provider = false;
+
+        if cls == ErrorClass::RateShort {
+            cooldown = match retry_after_ms {
+                Some(ms) => ms,
+                None => backoff(15 * SECOND, fails, 5 * MINUTE),
+            };
+            whole_provider = retry_after_ms.is_some();
+        } else if cls == ErrorClass::RateLong {
+            cooldown = match retry_after_ms {
+                Some(ms) => smaller(ms, 31 * DAY),
+                None => next_utc_midnight(now).saturating_sub(now),
+            };
+            whole_provider = retry_after_ms.is_some();
+        } else if cls == ErrorClass::Auth || cls == ErrorClass::Payment {
+            cooldown = UNTIL_FIXED;
+            whole_provider = true;
+        } else if cls == ErrorClass::ModelGone {
+            cooldown = DAY;
+        } else if cls == ErrorClass::Overloaded || cls == ErrorClass::Server {
+            cooldown = backoff(10 * SECOND, fails, 10 * MINUTE);
+        } else if cls == ErrorClass::Network {
+            cooldown = backoff(20 * SECOND, fails, 10 * MINUTE);
+            whole_provider = true;
+        } else if fails >= 3 {
+            cooldown = 5 * MINUTE; // bad_request
+        }
+
+        if cls != ErrorClass::Network {
+            self.provider_state[p].1.times.push(now); // a refused request still counts against most limits
+            trim(&mut self.provider_state[p].1, now);
+        }
+        let until = now.saturating_add(cooldown);
+        self.route_state[r].1.cooldown_until = larger(self.route_state[r].1.cooldown_until, until);
+        if whole_provider {
+            self.provider_state[p].1.cooldown_until = larger(self.provider_state[p].1.cooldown_until, until);
+        }
+        cooldown
+    }
+
+    /// After a key changes: forget the provider's failures so it gets a fresh try.
+    pub fn reset_provider(&mut self, provider: &str) {
+        let p = self.provider(provider);
+        self.provider_state[p].1.cooldown_until = 0;
+        self.provider_state[p].1.last_error = None;
+        let mut i: usize = 0;
+        while i < self.routes.len() {
+            if self.routes[i].provider.as_str() == provider {
+                let key = self.routes[i].key.clone();
+                let s = self.route(key.as_str());
+                self.route_state[s].1.cooldown_until = 0;
+                self.route_state[s].1.fails = 0;
+            }
+            i += 1;
+        }
+    }
+
+    pub fn usage(&mut self, now: u64) -> Vec<ProviderUsage> {
+        let mut seen: Vec<String> = Vec::new();
+        let mut out: Vec<ProviderUsage> = Vec::new();
+        let mut i: usize = 0;
+        while i < self.routes.len() {
+            let provider = self.routes[i].provider.clone();
+            // the limits of the provider's first route
+            let limits = self.routes[i].limits;
+            i += 1;
+            if has_key(&seen, provider.as_str()) {
+                continue;
+            }
+            seen.push(provider.clone());
+            let p = self.provider(provider.as_str());
+            trim(&mut self.provider_state[p].1, now);
+            let mut minute: usize = 0;
+            let mut hour: usize = 0;
+            let day = self.provider_state[p].1.times.len();
+            let mut t: usize = 0;
+            while t < day {
+                let sent = self.provider_state[p].1.times[t];
+                if sent.saturating_add(HOUR) > now {
+                    hour += 1;
+                }
+                if sent.saturating_add(MINUTE) > now {
+                    minute += 1;
+                }
+                t += 1;
+            }
+            let mut tokens_day: usize = 0;
+            let mut n: usize = 0;
+            while n < self.provider_state[p].1.tokens.len() {
+                tokens_day = tokens_day.saturating_add(self.provider_state[p].1.tokens[n].1);
+                n += 1;
+            }
+            let last_error = self.provider_state[p].1.last_error;
+
+            let mut cooldown_ms = self.provider_state[p].1.cooldown_until.saturating_sub(now);
+            if cooldown_ms == 0 {
+                // the provider itself is fine; it still rests when every one of its usable routes does
+                let mut soonest: u64 = 0;
+                let mut any = false;
+                let mut j: usize = 0;
+                while j < self.routes.len() {
+                    if self.routes[j].provider.as_str() == provider.as_str() && self.routes[j].ready {
+                        let key = self.routes[j].key.clone();
+                        let r = self.route(key.as_str());
+                        let rest = self.route_state[r].1.cooldown_until.saturating_sub(now);
+                        if !any || rest < soonest {
+                            soonest = rest;
+                        }
+                        any = true;
+                    }
+                    j += 1;
+                }
+                if any {
+                    cooldown_ms = soonest;
+                }
+            }
+            // a full request window rests the provider just as a cooldown does
+            let by_limits = limit_free_at(&self.provider_state[p].1, &limits, 0, now).saturating_sub(now);
+            if by_limits > cooldown_ms {
+                cooldown_ms = by_limits;
+            }
+            out.push(ProviderUsage { provider, minute, hour, day, tokens_day, cooldown_ms, last_error });
+        }
+        out
+    }
+
+    pub fn snapshot(&self) -> RouterSnapshot {
+        let mut routes: Vec<(String, RouteState)> = Vec::new();
+        let mut i: usize = 0;
+        while i < self.route_state.len() {
+            routes.push((self.route_state[i].0.clone(), self.route_state[i].1));
+            i += 1;
+        }
+        let mut providers: Vec<(String, ProviderState)> = Vec::new();
+        i = 0;
+        while i < self.provider_state.len() {
+            providers.push((self.provider_state[i].0.clone(), self.provider_state[i].1.clone()));
+            i += 1;
+        }
+        RouterSnapshot { v: 1, routes, providers }
+    }
+
+    /// Loads a snapshot. One of another version is left alone. `RouterSnapshot::from_json`
+    /// reads a stored one and skips anything in it that does not look right.
+    pub fn restore(&mut self, snapshot: &RouterSnapshot) {
+        if snapshot.v != 1 {
+            return;
+        }
+        self.route_state = Vec::new();
+        self.provider_state = Vec::new();
+        let mut i: usize = 0;
+        while i < snapshot.routes.len() {
+            set_route(&mut self.route_state, snapshot.routes[i].0.as_str(), snapshot.routes[i].1);
+            i += 1;
+        }
+        i = 0;
+        while i < snapshot.providers.len() {
+            set_provider(&mut self.provider_state, snapshot.providers[i].0.as_str(), snapshot.providers[i].1.clone());
+            i += 1;
+        }
+    }
+
+    /// The earliest time this route may be used: after its own rest, its provider's rest,
+    /// and every known limit. `route` is its place in `self.routes`.
+    fn free_at(&mut self, route: usize, input_tokens: usize, now: u64) -> u64 {
+        let provider = self.routes[route].provider.clone();
+        let key = self.routes[route].key.clone();
+        let limits = self.routes[route].limits;
+        let p = self.provider(provider.as_str());
+        trim(&mut self.provider_state[p].1, now);
+        let r = self.route(key.as_str());
+        let rests = larger(self.route_state[r].1.cooldown_until, self.provider_state[p].1.cooldown_until);
+        larger(rests, limit_free_at(&self.provider_state[p].1, &limits, input_tokens, now))
+    }
+
+    /// The place of a route's state in `self.route_state`. A new key gets a fresh state.
+    fn route(&mut self, key: &str) -> usize {
+        let mut i: usize = 0;
+        while i < self.route_state.len() {
+            if self.route_state[i].0.as_str() == key {
+                return i;
+            }
+            i += 1;
+        }
+        self.route_state.push((String::from(key), RouteState { cooldown_until: 0, fails: 0 }));
+        self.route_state.len() - 1
+    }
+
+    /// The place of a provider's state in `self.provider_state`. A new id gets a fresh state.
+    fn provider(&mut self, id: &str) -> usize {
+        let mut i: usize = 0;
+        while i < self.provider_state.len() {
+            if self.provider_state[i].0.as_str() == id {
+                return i;
+            }
+            i += 1;
+        }
+        let fresh = ProviderState { cooldown_until: 0, times: Vec::new(), tokens: Vec::new(), last_error: None };
+        self.provider_state.push((String::from(id), fresh));
+        self.provider_state.len() - 1
+    }
+}
+
+/// Drops what is older than a day, and keeps the lists bounded.
+fn trim(p: &mut ProviderState, now: u64) {
+    // "older than a day" is time <= now - DAY, written so that an early `now` cannot underflow
+    let mut gone: usize = 0;
+    while gone < p.times.len() && p.times[gone].saturating_add(DAY) <= now {
+        gone += 1;
+    }
+    if p.times.len() - gone > MAX_TIMES {
+        gone = p.times.len() - MAX_TIMES;
+    }
+    if gone > 0 {
+        let mut kept: Vec<u64> = Vec::new();
+        let mut i = gone;
+        while i < p.times.len() {
+            kept.push(p.times[i]);
+            i += 1;
+        }
+        p.times = kept;
+    }
+    gone = 0;
+    while gone < p.tokens.len() && p.tokens[gone].0.saturating_add(DAY) <= now {
+        gone += 1;
+    }
+    if p.tokens.len() - gone > MAX_TIMES {
+        gone = p.tokens.len() - MAX_TIMES;
+    }
+    if gone > 0 {
+        let mut kept: Vec<(u64, usize)> = Vec::new();
+        let mut i = gone;
+        while i < p.tokens.len() {
+            kept.push(p.tokens[i]);
+            i += 1;
+        }
+        p.tokens = kept;
+    }
+}
+
+/// The provider id of a route key ("provider::model").
+pub fn provider_of(key: &str) -> &str {
+    let b = key.as_bytes();
+    let mut i: usize = 0;
+    while i + 1 < b.len() {
+        if b[i] == b':' && b[i + 1] == b':' {
+            return &key[0..i];
+        }
+        i += 1;
+    }
+    key
+}
+
+/// When the provider's counts are back under every known limit. `now` when they already are.
+fn limit_free_at(p: &ProviderState, limits: &Limits, input_tokens: usize, now: u64) -> u64 {
+    let mut at = now;
+    at = requests(p, MINUTE, limits.rpm, now, at);
+    at = requests(p, HOUR, limits.rph, now, at);
+    at = requests(p, DAY, limits.rpd, now, at);
+    at = tokens(p, MINUTE, limits.tpm, input_tokens, now, at);
+    at = tokens(p, DAY, limits.tpd, input_tokens, now, at);
+    at
+}
+
+/// One request limit: `at`, or later when the requests of the last `window` ms fill it.
+fn requests(p: &ProviderState, window: u64, limit: Option<usize>, now: u64, at: u64) -> u64 {
+    let most = match limit {
+        Some(n) => n,
+        None => return at,
+    };
+    if most == 0 {
+        return at;
+    }
+    // a request is in the window when time > now - window
+    let mut count: usize = 0;
+    let mut i = p.times.len();
+    while i > 0 && p.times[i - 1].saturating_add(window) > now {
+        count += 1;
+        i -= 1;
+    }
+    if count < most {
+        return at;
+    }
+    // the request that has to leave the window is the limit-th newest one
+    let leaves = p.times[p.times.len() - most];
+    larger(at, leaves.saturating_add(window))
+}
+
+/// One token limit: `at`, or later when the tokens of the last `window` ms and the `extra`
+/// ones of the new request do not fit.
+fn tokens(p: &ProviderState, window: u64, limit: Option<usize>, extra: usize, now: u64, at: u64) -> u64 {
+    let most = match limit {
+        Some(n) => n,
+        None => return at,
+    };
+    if most == 0 {
+        return at;
+    }
+    let mut first = p.tokens.len();
+    let mut sum: usize = 0;
+    while first > 0 && p.tokens[first - 1].0.saturating_add(window) > now {
+        first -= 1;
+        sum = sum.saturating_add(p.tokens[first].1);
+    }
+    if sum == 0 || sum.saturating_add(extra) <= most {
+        return at;
+    }
+    // let the oldest entries leave the window until the request fits
+    let mut later = at;
+    let mut i = first;
+    while i < p.tokens.len() && sum.saturating_add(extra) > most {
+        sum = sum.saturating_sub(p.tokens[i].1);
+        later = larger(later, p.tokens[i].0.saturating_add(window));
+        i += 1;
+    }
+    later
+}
+
+// ---------- storing a snapshot ----------
+
+/// The class with this name, the one `ErrorClass::as_str` gives.
+fn error_class_of(name: &str) -> Option<ErrorClass> {
+    let all: [ErrorClass; 12] = [
+        ErrorClass::RateShort,
+        ErrorClass::RateLong,
+        ErrorClass::Auth,
+        ErrorClass::Payment,
+        ErrorClass::ModelGone,
+        ErrorClass::Context,
+        ErrorClass::Overloaded,
+        ErrorClass::Server,
+        ErrorClass::Network,
+        ErrorClass::BadRequest,
+        ErrorClass::Filtered,
+        ErrorClass::Aborted,
+    ];
+    let mut i: usize = 0;
+    while i < 12 {
+        if all[i].as_str() == name {
+            return Some(all[i]);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// The member `key` when it is a whole number from 0 to 2^53 - 1: a time or a count.
+fn whole(v: &Value, key: &str) -> Option<usize> {
+    match v.get(key) {
+        Some(member) => member.as_usize(),
+        None => None,
+    }
+}
+
+/// The array member `key`, when it is one.
+fn list<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<Value>> {
+    match v.get(key) {
+        Some(member) => member.as_arr(),
+        None => None,
+    }
+}
+
+/// The object member `key`, when it is one: its members in the order they were written.
+fn object<'a>(v: &'a Value, key: &str) -> Option<&'a Vec<(String, Value)>> {
+    match v.get(key) {
+        Some(member) => member.as_obj(),
+        None => None,
+    }
+}
+
+impl RouterSnapshot {
+    /// The snapshot as the JSON the page stores: `{"v":1,"routes":{…},"providers":{…}}`.
+    pub fn to_json(&self) -> Value {
+        let mut routes: Vec<(String, Value)> = Vec::new();
+        let mut i: usize = 0;
+        while i < self.routes.len() {
+            let s = self.routes[i].1;
+            let mut members: Vec<(String, Value)> = Vec::new();
+            members.push((String::from("cooldownUntil"), Value::Num(s.cooldown_until as f64)));
+            members.push((String::from("fails"), Value::Num(s.fails as f64)));
+            routes.push((self.routes[i].0.clone(), Value::Obj(members)));
+            i += 1;
+        }
+        let mut providers: Vec<(String, Value)> = Vec::new();
+        i = 0;
+        while i < self.providers.len() {
+            let p = &self.providers[i].1;
+            let mut times: Vec<Value> = Vec::new();
+            let mut t: usize = 0;
+            while t < p.times.len() {
+                times.push(Value::Num(p.times[t] as f64));
+                t += 1;
+            }
+            let mut tokens: Vec<Value> = Vec::new();
+            t = 0;
+            while t < p.tokens.len() {
+                let mut pair: Vec<Value> = Vec::new();
+                pair.push(Value::Num(p.tokens[t].0 as f64));
+                pair.push(Value::Num(p.tokens[t].1 as f64));
+                tokens.push(Value::Arr(pair));
+                t += 1;
+            }
+            let mut members: Vec<(String, Value)> = Vec::new();
+            members.push((String::from("cooldownUntil"), Value::Num(p.cooldown_until as f64)));
+            members.push((String::from("times"), Value::Arr(times)));
+            members.push((String::from("tokens"), Value::Arr(tokens)));
+            if let Some(cls) = p.last_error {
+                members.push((String::from("lastError"), Value::Str(String::from(cls.as_str()))));
+            }
+            providers.push((self.providers[i].0.clone(), Value::Obj(members)));
+            i += 1;
+        }
+        let mut whole_snapshot: Vec<(String, Value)> = Vec::new();
+        whole_snapshot.push((String::from("v"), Value::Num(self.v as f64)));
+        whole_snapshot.push((String::from("routes"), Value::Obj(routes)));
+        whole_snapshot.push((String::from("providers"), Value::Obj(providers)));
+        Value::Obj(whole_snapshot)
+    }
+
+    /// Reads a stored snapshot. Anything that does not look right is skipped: a route or a
+    /// provider whose numbers are missing, and a time or a count that is not a whole number
+    /// from 0 up. `None` when it is not a version 1 snapshot at all.
+    pub fn from_json(stored: &Value) -> Option<RouterSnapshot> {
+        if stored.as_obj().is_none() || stored.num("v") != 1.0 {
+            return None;
+        }
+        let mut routes: Vec<(String, RouteState)> = Vec::new();
+        if let Some(members) = object(stored, "routes") {
+            let mut i: usize = 0;
+            while i < members.len() {
+                let s = &members[i].1;
+                match (whole(s, "cooldownUntil"), whole(s, "fails")) {
+                    (Some(until), Some(fails)) => {
+                        let fails: u32 = if fails > 0xffff_ffff { 0xffff_ffff } else { fails as u32 };
+                        set_route(&mut routes, members[i].0.as_str(), RouteState { cooldown_until: until as u64, fails });
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+        }
+        let mut providers: Vec<(String, ProviderState)> = Vec::new();
+        if let Some(members) = object(stored, "providers") {
+            let mut i: usize = 0;
+            while i < members.len() {
+                let p = &members[i].1;
+                match (whole(p, "cooldownUntil"), list(p, "times"), list(p, "tokens")) {
+                    (Some(until), Some(sent), Some(used)) => {
+                        let mut times: Vec<u64> = Vec::new();
+                        let mut t: usize = 0;
+                        while t < sent.len() {
+                            if let Some(at) = sent[t].as_usize() {
+                                times.push(at as u64);
+                            }
+                            t += 1;
+                        }
+                        let mut tokens: Vec<(u64, usize)> = Vec::new();
+                        t = 0;
+                        while t < used.len() {
+                            if let Some(pair) = used[t].as_arr() {
+                                if pair.len() >= 2 {
+                                    match (pair[0].as_usize(), pair[1].as_usize()) {
+                                        (Some(at), Some(count)) => tokens.push((at as u64, count)),
+                                        _ => {}
+                                    }
+                                }
+                            }
+                            t += 1;
+                        }
+                        let last_error = match p.get("lastError") {
+                            Some(name) => match name.as_str() {
+                                Some(text) => error_class_of(text),
+                                None => None,
+                            },
+                            None => None,
+                        };
+                        set_provider(&mut providers, members[i].0.as_str(), ProviderState { cooldown_until: until as u64, times, tokens, last_error });
+                    }
+                    _ => {}
+                }
+                i += 1;
+            }
+        }
+        Some(RouterSnapshot { v: 1, routes, providers })
+    }
+}

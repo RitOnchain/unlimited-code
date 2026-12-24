@@ -1,0 +1,377 @@
+/* The sidebar: its three tabs, the search panel and the changes list. The file tree is in tree.css. */
+.shell-side-tabs {
+  flex: none;
+  display: flex;
+  padding: 0 var(--s-1);
+  border-bottom: 1px solid var(--line);
+}
+.shell-side-tab {
+  position: relative;
+  flex: 0 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  height: 40px;
+  padding: 0 var(--s-2);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+.shell-side-tab:hover {
+  color: var(--text);
+}
+.shell-side-tab[aria-selected='true'] {
+  color: var(--text);
+}
+.shell-side-tab::after {
+  content: '';
+  position: absolute;
+  left: var(--s-2);
+  right: var(--s-2);
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: transparent;
+  transition: background 0.15s;
+}
+.shell-side-tab[aria-selected='true']::after {
+  background: var(--accent);
+}
+.shell-side-tab:focus-visible {
+  outline-offset: -3px;
+}
+.shell-side-tab > svg {
+  flex: none;
+  display: none;
+}
+@media (max-width: 899px) {
+  .shell-side-tabs {
+    padding: 0;
+  }
+  .shell-side-tab {
+    flex: 1 1 0;
+  }
+  .shell-side-tab > svg {
+    display: block;
+  }
+}
+@media (max-width: 359px) {
+  /* three words and a count do not fit beside three icons on the narrowest phones */
+  .shell-side-tab > svg {
+    display: none;
+  }
+}
+.shell-side-tab > span:not(.shell-count) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell-side-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* a small count, e.g. changed files or matches in a file */
+.shell-count {
+  flex: none;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--bg-3);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.plus {
+  color: var(--shell-ok);
+}
+.minus {
+  color: var(--shell-err);
+}
+
+/* ───────── search ───────── */
+
+.shell-search {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.shell-search-field {
+  flex: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-1);
+  padding: var(--s-2) var(--s-2) 0 var(--s-2);
+}
+.shell-search-field > svg {
+  position: absolute;
+  left: 18px;
+  color: var(--text-2);
+  pointer-events: none;
+}
+.shell-search-field .input {
+  flex: 1;
+  min-width: 0;
+  padding-left: 32px;
+}
+.shell-search-field .input::placeholder {
+  color: var(--text-2);
+}
+.shell-search-field .input::-webkit-search-cancel-button {
+  display: none;
+}
+.shell-toggle {
+  flex: none;
+  width: 32px;
+  height: 36px;
+  border-radius: var(--r-s);
+  border: 1px solid transparent;
+  color: var(--text-2);
+  font: 700 12px/1 var(--font-mono);
+}
+.shell-toggle:hover {
+  background: var(--bg-3);
+  color: var(--text);
+}
+.shell-toggle.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+.shell-search-note {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 32px;
+  margin: 0;
+  padding: var(--s-1) var(--s-3);
+  color: var(--text-2);
+  font-size: 12px;
+}
+.shell-search-note .bad {
+  color: var(--shell-err);
+}
+.shell-results {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.shell-result-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-result-file,
+.shell-result-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: var(--tree-row-h, 26px);
+  padding: 0 var(--s-2);
+  text-align: left;
+  white-space: nowrap;
+}
+.shell-result-file:hover,
+.shell-result-line:hover {
+  background: var(--bg-2);
+}
+.shell-result-file:focus-visible,
+.shell-result-line:focus-visible,
+.shell-change-open:focus-visible {
+  outline-offset: -2px;
+}
+.shell-result-twist {
+  flex: none;
+  color: var(--text-3);
+}
+.shell-result-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.shell-result-dir {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+.shell-result-line {
+  padding-left: 28px;
+  font: 12px/1.4 var(--font-mono);
+}
+.shell-result-no {
+  flex: none;
+  min-width: 3ch;
+  color: var(--text-2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.shell-result-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.shell-result-text mark {
+  border-radius: 3px;
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 1px var(--accent);
+  color: var(--text);
+}
+
+/* ───────── changes ───────── */
+
+.shell-changes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.shell-changes-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+  min-height: 40px;
+  padding: 0 var(--s-1) 0 var(--s-3);
+}
+.shell-changes-sum {
+  display: flex;
+  gap: var(--s-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.btn.shell-small {
+  min-height: 28px;
+  padding: 0 var(--s-2);
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.btn.shell-small:hover:not(:disabled) {
+  color: var(--text);
+}
+.shell-change-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.shell-change {
+  display: flex;
+  align-items: center;
+  padding-right: var(--s-1);
+}
+.shell-change:hover {
+  background: var(--bg-2);
+}
+.shell-change.is-active {
+  background: var(--bg-3);
+}
+.shell-change-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 32px;
+  padding: 0 var(--s-1) 0 var(--s-3);
+  text-align: left;
+}
+.shell-change-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.shell-change-name > span:first-child {
+  flex: none;
+  max-width: 70%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shell-change-name .gone {
+  color: var(--text-2);
+  text-decoration: line-through;
+}
+.shell-change-stat {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  font: 600 12px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.shell-change .icon-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+}
+
+@media (pointer: coarse) {
+  .shell-side-tab {
+    height: var(--tap);
+    font-size: 14px;
+  }
+  .shell-toggle {
+    width: var(--tap);
+    height: var(--tap);
+    font-size: 14px;
+  }
+  .shell-search-field {
+    gap: 0;
+    padding-right: var(--s-1);
+  }
+  .shell-result-file,
+  .shell-result-line {
+    font-size: 14px;
+  }
+  .shell-result-line {
+    font-size: 13px;
+  }
+  .shell-changes-head {
+    min-height: var(--tap);
+  }
+  .btn.shell-small {
+    min-height: var(--tap);
+    font-size: 14px;
+  }
+  .shell-change:hover {
+    background: none;
+  }
+  .shell-change.is-active {
+    background: var(--bg-3);
+  }
+  .shell-change-open {
+    min-height: 52px;
+    font-size: 15px;
+  }
+  .shell-change .icon-btn {
+    width: var(--tap);
+    height: var(--tap);
+  }
+}

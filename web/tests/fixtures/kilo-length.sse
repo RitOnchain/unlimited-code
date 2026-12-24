@@ -1,0 +1,12 @@
+data: {"id":"01a2a6a3-03f7-7692-974a-2d2124e79ac0","object":"chat.completion.chunk","created":1798092033,"model":"reflection/beam-contributor","choices":[{"index":0,"delta":{"role":"assistant"},"logprobs":null,"finish_reason":null}],"system_fingerprint":"fp_a3tg30616s"}
+
+data: {"id":"01a2a6a3-03f7-7692-974a-2d2124e79ac0","object":"chat.completion.chunk","created":1798092033,"model":"reflection/beam-contributor","choices":[{"index":0,"delta":{"reasoning":"Here","reasoning_details":[{"type":"reasoning.text","text":"Here","format":"unknown","index":0}]},"logprobs":null,"finish_reason":null}],"system_fingerprint":"fp_a3tg30616s"}
+
+data: {"id":"01a2a6a3-03f7-7692-974a-2d2124e79ac0","object":"chat.completion.chunk","created":1798092033,"model":"reflection/beam-contributor","choices":[{"index":0,"delta":{"reasoning":"'s a thinking","reasoning_details":[{"type":"reasoning.text","text":"'s a thinking","format":"unknown","index":0}]},"logprobs":null,"finish_reason":null}],"system_fingerprint":"fp_a3tg30616s"}
+
+data: {"id":"01a2a6a3-03f7-7692-974a-2d2124e79ac0","object":"chat.completion.chunk","created":1798092033,"model":"reflection/beam-contributor","choices":[{"index":0,"delta":{"reasoning":" process that never ends","reasoning_details":[{"type":"reasoning.text","text":" process that never ends","format":"unknown","index":0}]},"logprobs":null,"finish_reason":null}],"system_fingerprint":"fp_a3tg30616s"}
+
+data: {"id":"01a2a6a3-03f7-7692-974a-2d2124e79ac0","object":"chat.completion.chunk","created":1798092033,"model":"reflection/beam-contributor","choices":[{"index":0,"delta":{},"logprobs":null,"finish_reason":"length"}],"system_fingerprint":"fp_a3tg30616s","usage":{"prompt_tokens":22,"completion_tokens":60,"total_tokens":82,"cost":0,"is_byok":false,"prompt_tokens_details":{"cached_tokens":0,"audio_tokens":0,"video_tokens":0},"cost_details":{"upstream_inference_cost":0,"upstream_inference_prompt_cost":0,"upstream_inference_completions_cost":0},"completion_tokens_details":{"reasoning_tokens":26,"image_tokens":0},"cache_creation_input_tokens":0}}
+
+data: [DONE]
+

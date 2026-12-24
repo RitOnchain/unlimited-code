@@ -1,0 +1,9 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+# Line endings and string helpers, the edit engine and line diffs: the Rattle side of
+# web/src/engine/text.ts, edit.ts and diff.ts.
+rattle_library(
+    name = "uc_edit",
+    deps = ["@rattle//library/std"],
+    visibility = ["//visibility:public"],
+)

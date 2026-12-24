@@ -1,0 +1,173 @@
+.chat-diff {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--chat-code-bg);
+  overflow: hidden;
+}
+.chat-diff-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 32px;
+  padding: 0 10px 0 4px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-2);
+  font-size: 12.5px;
+}
+.chat-diff-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 6px;
+  border-radius: var(--r-s);
+  color: var(--text);
+  font-family: var(--font-mono);
+}
+.chat-diff-path svg {
+  flex: none;
+  color: var(--chat-faint);
+}
+.chat-diff-path:hover {
+  background: var(--bg-3);
+  text-decoration: underline;
+}
+.chat-diff-new {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: var(--add-bg);
+  color: var(--chat-ok-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.chat-diff-stat {
+  display: inline-flex;
+  gap: 6px;
+  margin-left: auto;
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+.chat-diff-stat .add {
+  color: var(--chat-ok-text);
+}
+.chat-diff-stat .del {
+  color: var(--chat-err-text);
+}
+.chat-diff-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+}
+.chat-diff-scroll:focus-visible {
+  outline-offset: -2px;
+}
+.chat-diff-rows {
+  display: inline-block;
+  min-width: 100%;
+  padding: 4px 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+.chat-diff-row {
+  --row: transparent;
+  display: flex;
+  background: var(--row);
+  white-space: pre;
+}
+.chat-diff-row.add {
+  --row: var(--add-bg);
+}
+.chat-diff-row.del {
+  --row: var(--del-bg);
+}
+/* the number and sign stay put while the code scrolls sideways */
+.chat-diff-num,
+.chat-diff-sign {
+  position: sticky;
+  flex: none;
+  background: linear-gradient(var(--row), var(--row)), var(--chat-code-bg);
+  user-select: none;
+}
+.chat-diff-num {
+  left: 0;
+  box-sizing: content-box;
+  width: var(--chat-num, 2ch);
+  padding: 0 6px 0 10px;
+  color: var(--chat-faint);
+  text-align: right;
+}
+.chat-diff-sign {
+  left: calc(var(--chat-num, 2ch) + 16px);
+  width: 2ch;
+  text-align: center;
+  font-weight: 700;
+}
+.chat-diff-row.add .chat-diff-sign {
+  color: var(--chat-ok-text);
+}
+.chat-diff-row.del .chat-diff-sign {
+  color: var(--chat-err-text);
+}
+.chat-diff-text {
+  padding-right: 12px;
+}
+.chat-diff-fold,
+.chat-diff-more {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 24px;
+  padding: 0 10px;
+  color: var(--chat-faint);
+  font: 12px var(--font-ui);
+  text-align: left;
+}
+.chat-diff-fold {
+  background: var(--bg-2);
+  border-block: 1px solid var(--line);
+  margin: 2px 0;
+}
+/* the row is as wide as the longest line; its words stay at the left edge while the code scrolls */
+.chat-diff-fold span {
+  position: sticky;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.chat-diff-fold:hover,
+.chat-diff-more:hover {
+  color: var(--text);
+  background: var(--bg-3);
+}
+.chat-diff-more {
+  min-height: 30px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-2);
+  font-weight: 600;
+}
+.chat-diff-none {
+  padding: 8px 12px;
+  color: var(--chat-faint);
+  font-size: 13px;
+}
+@media (pointer: coarse) {
+  .chat-diff-head {
+    min-height: var(--tap);
+  }
+  .chat-diff-path {
+    min-height: var(--tap);
+  }
+  .chat-diff-fold,
+  .chat-diff-more {
+    min-height: var(--tap);
+  }
+}

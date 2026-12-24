@@ -1,0 +1,1543 @@
+{
+ "module": "textproto",
+ "cases": [
+  {
+   "name": "plain text",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "Hello there."
+    ]
+   },
+   "out": {
+    "feeds": [
+     "Hello there."
+    ],
+    "text": "Hello there.",
+    "calls": []
+   }
+  },
+  {
+   "name": "nothing at all",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     ""
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": []
+   }
+  },
+  {
+   "name": "text, a call, text",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "I will read it.\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"src/app.ts\"}}\n</tool_call>\nDone."
+    ]
+   },
+   "out": {
+    "feeds": [
+     "I will read it.\n\nDone."
+    ],
+    "text": "I will read it.\n\nDone.",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "read_file",
+      "arguments": "{\"path\":\"src/app.ts\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "tags split across chunks",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "Hi <tool",
+     "_call>{\"name\":\"a\",\"arguments\":{}}</tool",
+     "_call> bye"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "Hi ",
+     "",
+     " bye"
+    ],
+    "text": "Hi  bye",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "a",
+      "arguments": "{}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a lone < at the end of a chunk is held back, then shown",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "a <",
+     " b"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "a ",
+     "< b"
+    ],
+    "text": "a < b",
+    "calls": []
+   }
+  },
+  {
+   "name": "a held-back tail turns out to be another tag",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "a<f",
+     "oo>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "a",
+     "<foo>"
+    ],
+    "text": "a<foo>",
+    "calls": []
+   }
+  },
+  {
+   "name": "a held-back tail at the very end is text",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "x <tool_c"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "x "
+    ],
+    "text": "x <tool_c",
+    "calls": []
+   }
+  },
+  {
+   "name": "the body arrives in many chunks",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>",
+     "{\"name\":",
+     "\"ls\",",
+     "\"arguments\":{\"dir\":",
+     "\"src\"}}",
+     "</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "",
+     "",
+     "",
+     "",
+     "",
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "ls",
+      "arguments": "{\"dir\":\"src\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "other angle brackets are plain text",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "1 < 2 and <b>bold</b> and <function> too"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "1 < 2 and <b>bold</b> and <function> too"
+    ],
+    "text": "1 < 2 and <b>bold</b> and <function> too",
+    "calls": []
+   }
+  },
+  {
+   "name": "Unicode around a block",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "読みます。<tool_call>{\"name\":\"read\",\"arguments\":{\"path\":\"日本語.txt\"}}</tool_call>完了 🚀"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "読みます。完了 🚀"
+    ],
+    "text": "読みます。完了 🚀",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "read",
+      "arguments": "{\"path\":\"日本語.txt\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "two calls with text before, between and after",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "A<tool_call>{\"name\":\"one\",\"arguments\":{}}</tool_call>B<tool_call>{\"name\":\"two\",\"arguments\":{\"k\":1}}</tool_call>C"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "ABC"
+    ],
+    "text": "ABC",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "one",
+      "arguments": "{}"
+     },
+     {
+      "id": "call_t1",
+      "name": "two",
+      "arguments": "{\"k\":1}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "all three shapes in one reply, the last one cut off",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "I will read it.\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"a.ts\"}}\n</tool_call>\nthen\n<function=grep>{\"query\": \"x\"}</function> end <tool_call>{\"tool\":\"list_dir\",\"parameters\":{\"path\":\"\""
+    ]
+   },
+   "out": {
+    "feeds": [
+     "I will read it.\n\nthen\n end "
+    ],
+    "text": "I will read it.\n\nthen\n end ",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "read_file",
+      "arguments": "{\"path\":\"a.ts\"}"
+     },
+     {
+      "id": "call_t1",
+      "name": "grep",
+      "arguments": "{\"query\": \"x\"}"
+     },
+     {
+      "id": "call_t2",
+      "name": "list_dir",
+      "arguments": "{\"path\":\"\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "alias: tool and parameters",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"tool\":\"grep\",\"parameters\":{\"q\":\"x\"}}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "grep",
+      "arguments": "{\"q\":\"x\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "alias: function and args",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"function\":\"grep\",\"args\":{\"q\":\"y\"}}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "grep",
+      "arguments": "{\"q\":\"y\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "alias: input",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"name\":\"grep\",\"input\":{\"q\":\"z\"}}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "grep",
+      "arguments": "{\"q\":\"z\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a function object holding the name and the arguments",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"function\":{\"name\":\"grep\",\"arguments\":{\"q\":\"n\"}}}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "grep",
+      "arguments": "{\"q\":\"n\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "arguments given as a JSON string are passed on as they are",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"name\":\"f\",\"arguments\":\"{\\\"a\\\":1}\"}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "f",
+      "arguments": "{\"a\":1}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "no arguments means an empty object",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"name\":\"now\"}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "now",
+      "arguments": "{}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "arguments that are not an object become an empty object",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"name\":\"f\",\"arguments\":[1,2]}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "f",
+      "arguments": "{}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a Markdown fence inside the block",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>\n```json\n{\"name\":\"f\",\"arguments\":{\"a\":1}}\n```\n</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "f",
+      "arguments": "{\"a\":1}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "slightly wrong JSON in a closed block is repaired",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"name\":\"f\",\"arguments\":{\"a\":1,},}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "f",
+      "arguments": "{\"a\":1}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "single quotes and a bare key are repaired",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{name: 'f', arguments: {'a': 1}}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "f",
+      "arguments": "{\"a\":1}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an unclosed block at the end, JSON cut off",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "Go.\n<tool_call>\n{\"name\": \"write_file\", \"arguments\": {\"path\": \"a.txt\", \"content\": \"hel"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "Go.\n"
+    ],
+    "text": "Go.\n",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "write_file",
+      "arguments": "{\"path\":\"a.txt\",\"content\":\"hel\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an unclosed block at the end, JSON complete",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"name\":\"ls\",\"arguments\":{}}"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "ls",
+      "arguments": "{}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an unclosed block with only blanks makes no call",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "text <tool_call>  \n"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "text "
+    ],
+    "text": "text ",
+    "calls": []
+   }
+  },
+  {
+   "name": "function form",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "Sure. <function=read_file>{\"path\": \"a.ts\"}</function> ok"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "Sure.  ok"
+    ],
+    "text": "Sure.  ok",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "read_file",
+      "arguments": "{\"path\": \"a.ts\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "function form, the name split across chunks",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<function=re",
+     "ad_file>{\"p\":1}</function>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "",
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "read_file",
+      "arguments": "{\"p\":1}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "function form, never closed: the arguments are passed on as written",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<function=ls>{\"dir\": \"src\""
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "ls",
+      "arguments": "{\"dir\": \"src\""
+     }
+    ]
+   }
+  },
+  {
+   "name": "function form: an opening tag whose > never came is shown as text",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "ok <function=read"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "ok "
+    ],
+    "text": "ok <function=read",
+    "calls": []
+   }
+  },
+  {
+   "name": "function form: never closed and empty is still a call",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<function=now>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "now",
+      "arguments": "{}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "function form with an empty body",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<function=now></function>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "now",
+      "arguments": "{}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "function form: blanks around the name are dropped",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<function= read_file >{}</function>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "read_file",
+      "arguments": "{}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "function form with no name",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<function=>{}</function>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "unknown",
+      "arguments": "{}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "both forms in one reply, ids count up",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"name\":\"one\",\"arguments\":{}}</tool_call><function=two>{}</function>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "one",
+      "arguments": "{}"
+     },
+     {
+      "id": "call_t1",
+      "name": "two",
+      "arguments": "{}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "unreadable block: the name is found by its key",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"name\": \"edit_file\" \"arguments\": oops</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "edit_file",
+      "arguments": "{\"name\": \"edit_file\" \"arguments\": oops"
+     }
+    ]
+   }
+  },
+  {
+   "name": "unreadable block: plain words",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>please read the file</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "unknown",
+      "arguments": "please read the file"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an object with no name",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"path\":\"a.ts\"}</tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "unknown",
+      "arguments": "{\"path\":\"a.ts\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "an empty closed block",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call></tool_call>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "unknown",
+      "arguments": ""
+     }
+    ]
+   }
+  },
+  {
+   "name": "an opening tag in prose swallows the rest of the reply",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "Use <tool_call> tags like this."
+    ]
+   },
+   "out": {
+    "feeds": [
+     "Use "
+    ],
+    "text": "Use ",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "unknown",
+      "arguments": "tags like this."
+     }
+    ]
+   }
+  },
+  {
+   "name": "no think block",
+   "fn": "splitThink",
+   "in": {
+    "text": "Hello"
+   },
+   "out": {
+    "reasoning": "",
+    "text": "Hello"
+   }
+  },
+  {
+   "name": "one block",
+   "fn": "splitThink",
+   "in": {
+    "text": "<think>plan</think>Answer"
+   },
+   "out": {
+    "reasoning": "plan",
+    "text": "Answer"
+   }
+  },
+  {
+   "name": "the reasoning is trimmed, the text is not",
+   "fn": "splitThink",
+   "in": {
+    "text": "<think>\nstep 1\nstep 2\n</think>\n\nAnswer"
+   },
+   "out": {
+    "reasoning": "step 1\nstep 2",
+    "text": "\n\nAnswer"
+   }
+  },
+  {
+   "name": "an unclosed block at the end",
+   "fn": "splitThink",
+   "in": {
+    "text": "Before <think>still thinking"
+   },
+   "out": {
+    "reasoning": "still thinking",
+    "text": "Before "
+   }
+  },
+  {
+   "name": "two blocks are joined",
+   "fn": "splitThink",
+   "in": {
+    "text": "a<think>one</think>b<think>two</think>c"
+   },
+   "out": {
+    "reasoning": "onetwo",
+    "text": "abc"
+   }
+  },
+  {
+   "name": "a closed block and an open one",
+   "fn": "splitThink",
+   "in": {
+    "text": "<think>plan</think>Hello<think>more"
+   },
+   "out": {
+    "reasoning": "planmore",
+    "text": "Hello"
+   }
+  },
+  {
+   "name": "an empty block",
+   "fn": "splitThink",
+   "in": {
+    "text": "<think></think>x"
+   },
+   "out": {
+    "reasoning": "",
+    "text": "x"
+   }
+  },
+  {
+   "name": "only an opening tag at the end",
+   "fn": "splitThink",
+   "in": {
+    "text": "x<think>"
+   },
+   "out": {
+    "reasoning": "",
+    "text": "x"
+   }
+  },
+  {
+   "name": "a closing tag with no opening tag stays in the text",
+   "fn": "splitThink",
+   "in": {
+    "text": "plan</think>answer"
+   },
+   "out": {
+    "reasoning": "",
+    "text": "plan</think>answer"
+   }
+  },
+  {
+   "name": "an opening tag inside a block is part of the reasoning",
+   "fn": "splitThink",
+   "in": {
+    "text": "<think>a<think>b</think>c"
+   },
+   "out": {
+    "reasoning": "a<think>b",
+    "text": "c"
+   }
+  },
+  {
+   "name": "Unicode",
+   "fn": "splitThink",
+   "in": {
+    "text": "<think>考え中 🤔</think>答え"
+   },
+   "out": {
+    "reasoning": "考え中 🤔",
+    "text": "答え"
+   }
+  },
+  {
+   "name": "the tag is lower case only",
+   "fn": "splitThink",
+   "in": {
+    "text": "<THINK>x</THINK>y"
+   },
+   "out": {
+    "reasoning": "",
+    "text": "<THINK>x</THINK>y"
+   }
+  },
+  {
+   "name": "empty text",
+   "fn": "splitThink",
+   "in": {
+    "text": ""
+   },
+   "out": {
+    "reasoning": "",
+    "text": ""
+   }
+  },
+  {
+   "name": "render a call",
+   "fn": "renderToolCall",
+   "in": {
+    "name": "read_file",
+    "args": {
+     "path": "src/app.ts"
+    }
+   },
+   "out": "<tool_call>\n{\"name\":\"read_file\",\"arguments\":{\"path\":\"src/app.ts\"}}\n</tool_call>"
+  },
+  {
+   "name": "render a call with no arguments",
+   "fn": "renderToolCall",
+   "in": {
+    "name": "now",
+    "args": {}
+   },
+   "out": "<tool_call>\n{\"name\":\"now\",\"arguments\":{}}\n</tool_call>"
+  },
+  {
+   "name": "render a call with quotes, line breaks and Unicode",
+   "fn": "renderToolCall",
+   "in": {
+    "name": "write_file",
+    "args": {
+     "path": "a b.txt",
+     "content": "say \"hi\"\n値 🚀",
+     "n": [
+      1,
+      {
+       "k": null
+      }
+     ]
+    }
+   },
+   "out": "<tool_call>\n{\"name\":\"write_file\",\"arguments\":{\"path\":\"a b.txt\",\"content\":\"say \\\"hi\\\"\\n値 🚀\",\"n\":[1,{\"k\":null}]}}\n</tool_call>"
+  },
+  {
+   "name": "render a result",
+   "fn": "renderToolResult",
+   "in": {
+    "name": "read_file",
+    "content": "line1\nline2",
+    "isError": false
+   },
+   "out": "<tool_response name=\"read_file\">\nline1\nline2\n</tool_response>"
+  },
+  {
+   "name": "render an error",
+   "fn": "renderToolResult",
+   "in": {
+    "name": "edit_file",
+    "content": "old_string was not found.",
+    "isError": true
+   },
+   "out": "<tool_response name=\"edit_file\" error=\"true\">\nold_string was not found.\n</tool_response>"
+  },
+  {
+   "name": "render an empty result",
+   "fn": "renderToolResult",
+   "in": {
+    "name": "x",
+    "content": "",
+    "isError": false
+   },
+   "out": "<tool_response name=\"x\">\n\n</tool_response>"
+  },
+  {
+   "name": "the content is not escaped",
+   "fn": "renderToolResult",
+   "in": {
+    "name": "read_file",
+    "content": "<tool_call>{\"name\":\"x\"}</tool_call> </tool_response>",
+    "isError": false
+   },
+   "out": "<tool_response name=\"read_file\">\n<tool_call>{\"name\":\"x\"}</tool_call> </tool_response>\n</tool_response>"
+  },
+  {
+   "name": "instructions with no tools",
+   "fn": "textProtoInstructions",
+   "in": {
+    "tools": []
+   },
+   "out": "# Tools\n\nTo use a tool, write a block like this in your reply, and nothing after it:\n\n<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {\"key\": \"value\"}}\n</tool_call>\n\nRules:\n- The block holds one JSON object with \"name\" and \"arguments\". The JSON must be valid: double quotes, no comments.\n- You may write several blocks in one reply. They run in order.\n- After your blocks, stop. The results arrive in the next message inside <tool_response> tags.\n- Never write a <tool_response> yourself, and never invent a result.\n- When you need no tool, just answer.\n\nThe tools:"
+  },
+  {
+   "name": "instructions with two tools",
+   "fn": "textProtoInstructions",
+   "in": {
+    "tools": [
+     {
+      "name": "read_file",
+      "description": "Reads a file from the project.",
+      "parameters": {
+       "type": "object",
+       "properties": {
+        "path": {
+         "type": "string",
+         "description": "Path from the project root"
+        }
+       },
+       "required": [
+        "path"
+       ]
+      }
+     },
+     {
+      "name": "list_dir",
+      "description": "Lists a folder.",
+      "parameters": {
+       "type": "object",
+       "properties": {}
+      }
+     }
+    ]
+   },
+   "out": "# Tools\n\nTo use a tool, write a block like this in your reply, and nothing after it:\n\n<tool_call>\n{\"name\": \"tool_name\", \"arguments\": {\"key\": \"value\"}}\n</tool_call>\n\nRules:\n- The block holds one JSON object with \"name\" and \"arguments\". The JSON must be valid: double quotes, no comments.\n- You may write several blocks in one reply. They run in order.\n- After your blocks, stop. The results arrive in the next message inside <tool_response> tags.\n- Never write a <tool_response> yourself, and never invent a result.\n- When you need no tool, just answer.\n\nThe tools:\n\n## read_file\nReads a file from the project.\nArguments (JSON Schema): {\"type\":\"object\",\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Path from the project root\"}},\"required\":[\"path\"]}\n\n## list_dir\nLists a folder.\nArguments (JSON Schema): {\"type\":\"object\",\"properties\":{}}"
+  },
+  {
+   "name": "a closing tag inside a JSON string does not end the call",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool_call>{\"name\":\"write_file\",\"arguments\":{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}}</tool_call> done"
+    ]
+   },
+   "out": {
+    "feeds": [
+     " done"
+    ],
+    "text": " done",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "write_file",
+      "arguments": "{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a closing tag inside a JSON string, in pieces of five",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<tool",
+     "_call",
+     ">{\"na",
+     "me\":\"",
+     "write",
+     "_file",
+     "\",\"ar",
+     "gumen",
+     "ts\":{",
+     "\"path",
+     "\":\"a.",
+     "md\",\"",
+     "conte",
+     "nt\":\"",
+     "Use <",
+     "/tool",
+     "_call",
+     "> to ",
+     "end a",
+     " call",
+     ". Say",
+     " \\\"hi",
+     "\\\".\"}",
+     "}</to",
+     "ol_ca",
+     "ll> d",
+     "one"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     " d",
+     "one"
+    ],
+    "text": " done",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "write_file",
+      "arguments": "{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a closing tag inside a JSON string, one character at a time",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<",
+     "t",
+     "o",
+     "o",
+     "l",
+     "_",
+     "c",
+     "a",
+     "l",
+     "l",
+     ">",
+     "{",
+     "\"",
+     "n",
+     "a",
+     "m",
+     "e",
+     "\"",
+     ":",
+     "\"",
+     "w",
+     "r",
+     "i",
+     "t",
+     "e",
+     "_",
+     "f",
+     "i",
+     "l",
+     "e",
+     "\"",
+     ",",
+     "\"",
+     "a",
+     "r",
+     "g",
+     "u",
+     "m",
+     "e",
+     "n",
+     "t",
+     "s",
+     "\"",
+     ":",
+     "{",
+     "\"",
+     "p",
+     "a",
+     "t",
+     "h",
+     "\"",
+     ":",
+     "\"",
+     "a",
+     ".",
+     "m",
+     "d",
+     "\"",
+     ",",
+     "\"",
+     "c",
+     "o",
+     "n",
+     "t",
+     "e",
+     "n",
+     "t",
+     "\"",
+     ":",
+     "\"",
+     "U",
+     "s",
+     "e",
+     " ",
+     "<",
+     "/",
+     "t",
+     "o",
+     "o",
+     "l",
+     "_",
+     "c",
+     "a",
+     "l",
+     "l",
+     ">",
+     " ",
+     "t",
+     "o",
+     " ",
+     "e",
+     "n",
+     "d",
+     " ",
+     "a",
+     " ",
+     "c",
+     "a",
+     "l",
+     "l",
+     ".",
+     " ",
+     "S",
+     "a",
+     "y",
+     " ",
+     "\\",
+     "\"",
+     "h",
+     "i",
+     "\\",
+     "\"",
+     ".",
+     "\"",
+     "}",
+     "}",
+     "<",
+     "/",
+     "t",
+     "o",
+     "o",
+     "l",
+     "_",
+     "c",
+     "a",
+     "l",
+     "l",
+     ">",
+     " ",
+     "d",
+     "o",
+     "n",
+     "e"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     "",
+     " ",
+     "d",
+     "o",
+     "n",
+     "e"
+    ],
+    "text": " done",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "write_file",
+      "arguments": "{\"path\":\"a.md\",\"content\":\"Use </tool_call> to end a call. Say \\\"hi\\\".\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "a quote that never closes: the first closing tag as written ends the call",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "x<tool_call>{\"name\":\"read_file\",\"arguments\":{\"path\":\"a.ts}}</tool_call>after"
+    ]
+   },
+   "out": {
+    "feeds": [
+     "x"
+    ],
+    "text": "xafter",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "read_file",
+      "arguments": "{\"path\":\"a.ts}}\"}"
+     }
+    ]
+   }
+  },
+  {
+   "name": "function form: a closing tag inside a JSON string",
+   "fn": "parse",
+   "in": {
+    "chunks": [
+     "<function=grep>{\"query\":\"</function>\"}</function>"
+    ]
+   },
+   "out": {
+    "feeds": [
+     ""
+    ],
+    "text": "",
+    "calls": [
+     {
+      "id": "call_t0",
+      "name": "grep",
+      "arguments": "{\"query\":\"</function>\"}"
+     }
+    ]
+   }
+  }
+ ]
+}
