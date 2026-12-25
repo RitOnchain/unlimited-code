@@ -175,6 +175,32 @@ export function endpointProblem(input: { name: string; baseUrl: string; model: s
   return null;
 }
 
+/** A check older than this many days may no longer match what the provider offers. */
+export const CHECK_STALE_DAYS = 30;
+
+/** Days from a YYYY-MM-DD date to the UTC day of `today`. null when the date is not a real calendar date. */
+function daysSince(date: string, today: Date): number | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
+  const parts = date.split('-');
+  const year = Number(parts[0]);
+  const month = Number(parts[1]);
+  const day = Number(parts[2]);
+  const then = Date.UTC(year, month - 1, day);
+  const back = new Date(then);
+  if (back.getUTCFullYear() !== year || back.getUTCMonth() !== month - 1 || back.getUTCDate() !== day) return null;
+  const now = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  return Math.floor((now - then) / 86_400_000);
+}
+
+/** "Checked 2026-12-10", with a warning when that check is older than CHECK_STALE_DAYS. null when there is no usable date. */
+export function checkedWords(verified: string | undefined, today: Date = new Date()): string | null {
+  if (!verified) return null;
+  const days = daysSince(verified, today);
+  if (days === null) return null;
+  if (days > CHECK_STALE_DAYS) return `Checked ${verified} (over ${CHECK_STALE_DAYS} days ago, may be out of date)`;
+  return `Checked ${verified}`;
+}
+
 /** The base URL as the client wants it: trimmed, no trailing slash. */
 export function cleanBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, '');
