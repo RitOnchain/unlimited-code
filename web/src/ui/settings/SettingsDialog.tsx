@@ -16,7 +16,7 @@ import { memo, useId, useMedia, useNow, usePending } from '../chat/hooks';
 import { providerFilter, settingsSection } from '../chat/state';
 import type { SettingsSection } from '../chat/state';
 import { Credit } from './Credit';
-import { PROVIDER_FILTERS, cleanBaseUrl, endpointProblem, errorWords, matchesProvider, providerStatus, signupWords, sortProviders, tierWords, usageWords } from './providerStatus';
+import { PROVIDER_FILTERS, checkedWords, cleanBaseUrl, endpointProblem, errorWords, matchesProvider, providerStatus, signupWords, sortProviders, tierWords, usageWords } from './providerStatus';
 import '../chat/base.css';
 import './settings.css';
 
@@ -71,7 +71,7 @@ function ProviderDetails({ view }: { view: ProviderView }) {
         {usesKey ? <li>{signupWords(def.signup)}</li> : null}
         {def.models.length > 0 ? <li>{plural(def.models.length, 'model')}</li> : null}
         {def.trains ? <li class="warn">May train on prompts</li> : null}
-        {def.verified ? <li>Checked {def.verified}</li> : null}
+        {checkedWords(def.verified) ? <li>{checkedWords(def.verified)}</li> : null}
       </ul>
       {def.notes ? <p class="set-note">{def.notes}</p> : null}
 

@@ -32,7 +32,7 @@ Open a project, say what to build, and it keeps going: when one free limit runs 
 | Sign-up, install, server of ours | **none** |
 | Self-host | **one command**: a single Node file, a Rattle binary, or Docker |
 | Works on | phones from 320 px wide, tablets, laptops |
-| Checked by | 2,613 unit tests, 15 browser tests, 112 bridge security tests, 229 engine and server tests on the Rattle crates |
+| Checked by | 2,616 unit tests, 15 browser tests, 112 bridge security tests, 229 engine and server tests on the Rattle crates |
 
 <sub>The limits belong to the providers and can change. These were checked on 24 December 2026. The request figure is the gateway's own limit used around the clock; the token figure is that limit times a measured request size, so treat it as a ceiling, not a promise.</sub>
 

@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderDef } from '../../contracts';
 import {
+  CHECK_STALE_DAYS,
   SELF_HOST_NOTE,
+  checkedWords,
   cleanBaseUrl,
   endpointProblem,
   errorWords,
@@ -168,6 +170,32 @@ describe('sortProviders', () => {
 
   it('ranks an unknown browser answer below a known good one', () => {
     expect(providerRank(view({ browser: 'unknown' }))).toBeGreaterThan(providerRank(view({ browser: 'yes' })));
+  });
+});
+
+describe('checkedWords', () => {
+  const day = (y: number, m: number, d: number): Date => new Date(Date.UTC(y, m - 1, d));
+
+  it('shows the date of a recent check without a warning', () => {
+    expect(checkedWords('2026-12-10', day(2026, 12, 24))).toBe('Checked 2026-12-10');
+    expect(checkedWords('2026-12-24', day(2026, 12, 24))).toBe('Checked 2026-12-24');
+    expect(checkedWords('2027-01-01', day(2026, 12, 24))).toBe('Checked 2027-01-01');
+  });
+
+  it('warns when the check is older than the limit', () => {
+    expect(checkedWords('2026-12-10', day(2026, 12, 10 + CHECK_STALE_DAYS))).toBe('Checked 2026-12-10');
+    expect(checkedWords('2026-12-10', day(2026, 12, 11 + CHECK_STALE_DAYS))).toBe(
+      `Checked 2026-12-10 (over ${CHECK_STALE_DAYS} days ago, may be out of date)`,
+    );
+    expect(checkedWords('2026-12-10', day(2027, 1, 20))).toMatch(/may be out of date/);
+  });
+
+  it('returns null when there is no usable date', () => {
+    expect(checkedWords(undefined, day(2026, 12, 24))).toBeNull();
+    expect(checkedWords('', day(2026, 12, 24))).toBeNull();
+    expect(checkedWords('last week', day(2026, 12, 24))).toBeNull();
+    expect(checkedWords('2026-02-31', day(2026, 12, 24))).toBeNull();
+    expect(checkedWords('2026-12-10', day(2026, 12, 24))).not.toBeNull();
   });
 });
 
